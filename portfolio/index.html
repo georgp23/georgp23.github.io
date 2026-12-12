@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f8f7f2">
+  <meta name="description" content="George Pedder, machine learning engineer in Sheffield. Explore my work in reinforcement learning, applied ML, responsible AI and data engineering.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://formspree.io https://www.google.com/recaptcha/; frame-src https://www.google.com/recaptcha/; form-action https://formspree.io; base-uri 'self'; object-src 'none'">
+  <title>George Pedder — Machine Learning Engineer</title>
+  <link rel="canonical" href="https://georgp23.github.io/portfolio/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23f45b29'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700;750;800;850;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="portfolio.css">
+  <script defer src="portfolio.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="file" viewBox="0 0 24 24"><path d="M13 3H5v18h14V9zM13 3v6h6M9 13h6m-6 4h5"/></symbol>
+    <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10q0 5-8 12-8-7-8-12a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.7"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><path d="M12 0v24M0 12h24M3.5 3.5l17 17m0-17-17 17M7.4.9l9.2 22.2M.9 7.4l22.2 9.2M.9 16.6l22.2-9.2M7.4 23.1 16.6.9"/></symbol>
+    <symbol id="tune" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+    <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 1a11 11 0 0 0-3.5 21.43c.55.1.75-.24.75-.53V20c-3.07.67-3.72-1.3-3.72-1.3-.5-1.28-1.22-1.62-1.22-1.62-1-.68.07-.67.07-.67 1.11.08 1.7 1.14 1.7 1.14.98 1.69 2.6 1.2 3.22.92.1-.71.39-1.2.7-1.48-2.45-.28-5.03-1.22-5.03-5.45 0-1.2.43-2.19 1.14-2.96-.12-.28-.5-1.4.11-2.92 0 0 .93-.3 3.03 1.13a10.5 10.5 0 0 1 5.52 0c2.1-1.43 3.03-1.13 3.03-1.13.61 1.52.23 2.64.11 2.92.71.77 1.14 1.76 1.14 2.96 0 4.24-2.59 5.16-5.05 5.44.4.35.75 1.01.75 2.05v2.87c0 .3.2.64.76.53A11 11 0 0 0 12 1Z"/></symbol>
+    <symbol id="linkedin" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M4 2h16a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm1 7h3v10H5Zm1.5-4.7a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 1 0 0-3.4ZM10 9v10h3v-5c0-3 3.5-3 3.5 0v5h3v-6c0-4.9-4.5-5.2-6.5-2.7V9Z"/></symbol>
+    <symbol id="medium" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><ellipse cx="6.5" cy="12" rx="6.5" ry="7"/><ellipse cx="17" cy="12" rx="3.3" ry="6.6"/><ellipse cx="22.5" cy="12" rx="1.5" ry="6"/></g></symbol>
+  </svg>
+  <a class="skip" href="#work">Skip to projects</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#home" aria-label="George Pedder home">GP<span>.</span></a>
+      <nav id="navigation" aria-label="Portfolio">
+        <a href="#work">Projects</a><a href="#experience">Experience</a><a href="#about">About</a><a href="#credentials">Credentials</a>
+      </nav>
+      <a class="button dark" href="#contact">Get in touch <svg class="up"><use href="#arrow"/></svg></a>
+      <button class="menu" aria-label="Toggle navigation" aria-controls="navigation" aria-expanded="false"><i></i><i></i></button>
+    </div>
+  </header>
+  <main id="home">
+    <section class="hero" aria-labelledby="name">
+      <div class="landscape" aria-hidden="true">
+        <canvas id="terrain"></canvas>
+        <svg class="birds" viewBox="0 0 160 100">
+          <path d="M4 50q10-4 18 3 3-8 15-9-11 4-14 13Q15 50 4 50M68 23q7-1 12 3 4-5 12-4-8 1-12 7-5-5-12-6M53 75q7-3 12 0 3-5 9-6-6 3-9 9-5-4-12-3M121 46q5-2 10 1 3-4 9-4-6 1-9 6-5-4-10-3"/>
+        </svg>
+        <svg class="weather" width="100%" height="100%"><defs><pattern id="drops" width="71" height="91" patternUnits="userSpaceOnUse"><path d="M24 4l-5 21m45 20-4 17M15 66l-3 12M45 38l-2 10"/></pattern></defs><rect width="100%" height="100%" fill="url(#drops)"/></svg>
+      </div>
+      <div class="wrap intro">
+        <p class="eyebrow"><i></i> Machine Learning Engineer</p>
+        <h1 id="name">George<br>Pedder<span>.</span></h1>
+        <p class="lead">I build AI, automation and data tools that turn messy workflows into explainable, useful systems.</p>
+        <div class="actions">
+          <a class="button dark" href="#work">View projects <svg class="down"><use href="#arrow"/></svg></a>
+          <button class="button" data-open="cv"><svg><use href="#file"/></svg> View CV</button>
+        </div>
+        <div class="socials">
+          <a href="https://github.com/georgp23" aria-label="GitHub"><svg><use href="#github"/></svg></a>
+          <a href="https://www.linkedin.com/in/george-p-28a83b1a5" aria-label="LinkedIn"><svg><use href="#linkedin"/></svg></a>
+          <a href="https://medium.com/@georgep23" aria-label="Medium"><svg><use href="#medium"/></svg></a>
+          <span><svg><use href="#pin"/></svg> Sheffield, UK</span>
+        </div>
+      </div>
+      <div class="scene">
+        <button class="scene-toggle" aria-expanded="false" aria-controls="settings"><svg><use href="#tune"/></svg> Scene controls</button>
+        <form id="settings" hidden>
+          <div><strong>Landscape</strong><button type="reset">Reset</button></div>
+          <label>Elevation<input type="range" min="65" max="120" value="100" name="height"></label>
+          <label>Sunlight<input type="range" min="0" max="100" value="80" name="sunlight"></label>
+          <label>Rain<input type="range" min="0" max="100" value="0" name="rain"></label>
+          <label>Wind<input type="range" min="0" max="100" value="25" name="wind"></label>
+          <label>Season<select name="season"><option>Summer</option><option>Autumn</option><option>Winter</option><option>Spring</option></select></label>
+          <label>Motion<input name="motion" type="checkbox" checked></label>
+        </form>
+      </div>
+    </section>
+    <section class="wrap block" id="work">
+      <div class="section-head"><h2>Selected projects<span>.</span></h2><a class="text-link" href="https://github.com/georgp23">View GitHub <svg class="up"><use href="#arrow"/></svg></a></div>
+      <div class="cards">
+        <button class="project" data-open="racing">
+          <span class="art"><canvas aria-hidden="true" id="circuit"></canvas><small>01 / 03</small><svg class="up"><use href="#arrow"/></svg></span>
+          <span class="kind">Reinforcement learning</span><strong>IBM SHUmachers</strong>
+          <span>A TORCS racing agent that finished five seconds ahead of every competitor.</span>
+        </button>
+        <button class="project" data-open="collisions">
+          <span class="art"><canvas aria-hidden="true" id="streets"></canvas><small>02 / 03</small><svg class="up"><use href="#arrow"/></svg></span>
+          <span class="kind">Predictive modelling</span><strong>Sheffield Collisions</strong>
+          <span>Over 200 models, 24 prediction targets and an interactive map of road collisions.</span>
+        </button>
+        <button class="project" data-open="coffee">
+          <span class="art"><canvas aria-hidden="true" id="cup"></canvas><small>03 / 03</small><svg class="up"><use href="#arrow"/></svg></span>
+          <span class="kind">Hybrid LLM + ML</span><strong>Caffeine Recommender</strong>
+          <span>A recommendation system that starts without user data and learns from each rating.</span>
+        </button>
+      </div>
+    </section>
+    <section class="band" id="experience">
+      <div class="wrap block split">
+        <div class="career">
+          <h2>Experience<span>.</span></h2>
+          <label><input type="checkbox" id="milestones"> Include project milestones</label>
+          <button class="text-link" data-open="cv">View full CV <svg class="up"><use href="#arrow"/></svg></button>
+        </div>
+        <div class="timeline">
+          <article><small>Jul 2026 — Jul 2027</small><h3>Met Office</h3><b>Data Engineer Placement · MLOps</b><p>Machine learning, automation and data systems for weather and climate technology. My focus is on operational ML, scalable workflow tooling and reliable, explainable AI.</p><p>Python, data analysis, ML engineering and technical communication.</p></article>
+          <article class="milestone" hidden><small>Jan — May 2026</small><h3><button data-open="collisions">Sheffield Collisions ↗</button></h3><p>Built an end-to-end ML workflow with preprocessing, Optuna-tuned models, ensemble methods and interactive spatial analysis using Folium.</p></article>
+          <article class="milestone" hidden><small>Jan — May 2026</small><h3><button data-open="racing">IBM SHUmachers ↗</button></h3><p>Built reinforcement learning and rule-based agents for TORCS, alongside locally hosted IBM Granite commentary with controlled text generation.</p></article>
+          <article><small>Jul 2025</small><h3>Internship Experience UK</h3><b>Bright Network · AI programme</b><p>Ranked in the top 50 of 14,000+ participants. Worked with mentors from Microsoft, Cisco and JLR.</p></article>
+          <article class="milestone" hidden><small>Jun 2025</small><h3><button data-open="coffee">Hybrid LLM + ML recommender ↗</button></h3><p>Combined LLM-to-JSON extraction, synthetic-data prototyping and feedback-driven personalisation.</p></article>
+          <article class="milestone" hidden><small>May 2025</small><h3>Behavioural chess prediction</h3><p>Analysed player behaviour using board-state encodings and player features to train models for high-probability move prediction.</p></article>
+          <article><small>Mar — Jun 2025</small><h3>AI, robotics &amp; finance</h3><p>Judged 17 FIRST Tech Challenge robotics teams and joined discovery days with Susquehanna International Group and BNP Paribas CIB.</p></article>
+          <article><small>Jan — Apr 2025</small><h3>Elanco</h3><b>Software developer project</b><p>Collaborated with stakeholders to build 10+ Python and Chart.js dashboards, improve SQL retrieval workflows and introduce lightweight anomaly detection.</p></article>
+        </div>
+      </div>
+    </section>
+    <section class="wrap block" id="about">
+      <div class="split">
+        <h2>About me<span>.</span></h2>
+        <div class="bio">
+          <p>I’m a BSc Computer Science student at <strong>Sheffield Hallam University</strong>, graduating in 2028. I focus on machine learning, AI systems, automation and data-driven software.</p>
+          <p>I’ve built ML pipelines, reinforcement learning agents, interactive dashboards and structured LLM workflows, both independently and in teams. I enjoy agile teamwork, writing clear technical documentation and communicating complex ideas to non-technical audiences.</p>
+          <h3>Tools &amp; skills</h3>
+          <ul class="tags" id="skills"><li>Python</li><li>SQL</li><li>JavaScript</li><li>HTML / CSS</li><li>scikit-learn</li><li>TensorFlow</li><li>XGBoost</li><li>Optuna</li><li>NumPy / pandas</li><li>Folium / HDBSCAN</li><li>OpenAI API</li><li>JSON guardrails</li><li>Git / MySQL / SQLite</li><li>Chart.js / Figma</li></ul>
+        </div>
+      </div>
+      <div class="split principles">
+        <div><h3>Responsible AI &amp; safety</h3><p>I want the systems I build to be reliable, explainable and controllable. That means showing uncertainty, documenting assumptions and testing for bias from the start.</p></div>
+        <div>
+          <details><summary>Structured LLM outputs</summary><p>I validate natural language inputs against JSON schemas so downstream systems receive predictable, auditable data.</p></details>
+          <details><summary>Transparent ranking</summary><p>Explicit features, feedback and model scores determine the order. An LLM explains the result without overriding it.</p></details>
+          <details><summary>Bias-aware feedback</summary><p>Epsilon-greedy exploration reduces exposure bias. Weighted aggregation limits the influence of an individual user on the global model.</p></details>
+          <details><summary>Data integrity</summary><p>Documented preprocessing, validation splits and feature pruning make the collisions pipeline reproducible and its limitations visible.</p></details>
+          <details><summary>Controlled generation</summary><p>Race commentary runs separately from the driving logic. Cooldowns and logit biasing keep the output bounded.</p></details>
+        </div>
+      </div>
+    </section>
+    <section class="wrap block split" id="credentials">
+      <div>
+        <h2>Credentials<span>.</span></h2>
+        <svg class="scope" aria-hidden="true" viewBox="0 0 350 228">
+          <g stroke="#99a3a6" stroke-width=".85" stroke-dasharray="3 6">
+            <path d="M6 159A136 136 0 0 1 274 132M29 157A114 114 0 0 1 248 119M10 157H317M142 1V210"/>
+          </g>
+          <g stroke-width="1.3">
+            <path d="M72 206h146m-170 0h13m171 0h34M36 50v14m-7-7h14m212 30v10m-5-5h10m-64-81v12m-6-6h12"/>
+            <circle cx="81" cy="104" r="2"/><circle cx="117" cy="27" r="1"/><circle cx="300" cy="35" r="2"/>
+          </g>
+          <g stroke-width="5"><path d="M142 133 103 205m39-72 39 72m-39-72v67"/></g>
+          <g class="barrel" fill="currentColor">
+            <path d="M55 129h46v9H55zM89 123h80v21H89zM122 116h82v35h-82zM202 113h9v41h-9z"/>
+            <path d="M131 120v27m5-27v27m59-27v27M96 126v15" stroke="#f8f7f2"/>
+            <path d="M212 114h4v39h-4z" fill="#fa582a" stroke="none"/>
+          </g>
+          <circle cx="142" cy="139" r="9" fill="#f8f7f2"/><circle cx="142" cy="139" r="4" fill="currentColor"/>
+          <use class="target" href="#sun" x="252" y="34" width="32" height="32" stroke="#fa582a"/>
+        </svg>
+      </div>
+      <div class="awards">
+        <a href="https://learn.turing.ac.uk/admin/tool/certificate/view.php?code=9869687976GP"><small>The Alan Turing Institute · Oct 2025</small>Operationalising Ethics in AI — Expert<span>ID: 9869687976GP</span><svg class="up"><use href="#arrow"/></svg></a>
+        <a href="https://issuer.gutenbergcerts.com/verify.html?url=https://issuer.gutenbergcerts.com/cert_issuer/api/v1.0/certificate/20250529-RESE-31ep_b5abe7dd-7c09-4481-9f0b-14f7a2b0dcc0.pdf"><small>Scite · Aug 2025</small>AI for Research — Scite Summer Bootcamp<svg class="up"><use href="#arrow"/></svg></a>
+        <a href="https://www.credly.com/badges/fd68d97a-2ea1-4af7-8b72-682fae6eb0db/public_url"><small>IBM · Jul 2025</small>Machine Learning for Data Science Projects<svg class="up"><use href="#arrow"/></svg></a>
+        <a href="https://www.credly.com/badges/1fa4505e-e138-4618-8526-e9ee8eb518ba/linked_in_profile"><small>IBM · Feb 2025</small>Artificial Intelligence Fundamentals<svg class="up"><use href="#arrow"/></svg></a>
+      </div>
+    </section>
+  </main>
+  <footer id="contact">
+    <div class="wrap block split">
+      <div><h2>Let’s build<br>something<span>.</span></h2><p>Open to conversations about AI, automation, data analysis, ethical ML and useful software systems.</p><div class="footer-links"></div></div>
+      <form id="message" action="https://formspree.io/f/mlgvenje" method="post" data-key="6Lcvpu8sAAAAAGnxYjrUDtwPxqSLGoSo41uM73bs">
+        <label>Name<input name="name" autocomplete="name" required placeholder="Your name"></label>
+        <label>Email<input type="email" name="email" autocomplete="email" required placeholder="you@example.com"></label>
+        <label>Message<textarea name="message" required placeholder="What are you working on?" rows="3"></textarea></label>
+        <input type="text" name="_gotcha" hidden tabindex="-1" autocomplete="off">
+        <input type="hidden" name="_subject" value="New portfolio message — georgp23.github.io">
+        <p>Protected by reCAPTCHA. Google’s <a href="https://policies.google.com/privacy">Privacy Policy</a> and <a href="https://policies.google.com/terms">Terms of Service</a> apply.</p>
+        <button class="button">Send message <svg class="up"><use href="#arrow"/></svg></button>
+        <output aria-live="polite"></output>
+      </form>
+    </div>
+    <div class="wrap end"><span>© 2026 George Pedder</span><span>Building cool things ethically and safely</span><a href="#home">Back to top ↑</a></div>
+  </footer>
+
+  <dialog id="racing" aria-labelledby="race-title">
+    <small>Group project · Jan — May 2026</small>
+    <h2 id="race-title">IBM SHUmachers<span>.</span></h2>
+    <p>Working directly with IBM Master Inventor John McNamara, our team built an AI racing system for TORCS. Our 1:18 lap was the fastest IBM had seen, five seconds ahead of all other competitors.</p>
+    <div class="demo race">
+      <svg viewBox="0 0 500 190" aria-label="Interactive illustration of a TORCS lap">
+        <path id="course" d="M90 40C10 50 36 160 100 155L264 130Q282 127 317 146C411 195 503 68 417 42C337 20 315 90 240 65Q160 32 90 40Z"/>
+        <use href="#course" stroke-dasharray="6 6"/>
+        <path d="M150 27v29" stroke="white" stroke-width="5"/>
+        <circle id="driver" r="9" cx="90" cy="40"/>
+      </svg>
+      <button>Run lap</button><output>0:00.0</output><span>10× replay</span>
+    </div>
+    <h3>My contribution</h3>
+    <p>I led development of a soft actor-critic reinforcement learning driver and a rule-based race bot. I integrated locally hosted LLM commentary with IBM Granite and Ollama, using logit biasing and cooldowns to constrain generation.</p>
+    <p class="stack">Python · TORCS · Reinforcement learning · IBM Granite · Ollama · Streamlit dashboard · Edge TTS</p>
+    <div class="actions"><a class="button dark" href="https://youtu.be/Lf0szwoM1x0?t=49s">Watch demo ↗</a><a class="button" href="https://www.linkedin.com/posts/george-p-28a83b1a5_artificialintelligence-machinelearning-softwareengineering-share-7459568022010339328-P5xs">View project poster ↗</a></div>
+  </dialog>
+  <dialog id="collisions" aria-labelledby="map-title">
+    <small>ML pipeline · Jan — May 2026</small>
+    <h2 id="map-title">Sheffield Collisions<span>.</span></h2>
+    <p>I built an end-to-end pipeline for Sheffield road collision data. I trained and managed over 200 models across 24 supervised prediction targets and clustering experiments, covering classification, regression and spatial analysis.</p>
+    <div class="demo impact">
+      <svg viewBox="0 0 500 130" aria-label="Illustrative top-down impact simulation"><path d="M0 65H500" stroke-dasharray="12 10"/><rect x="20" y="47" width="50" height="27" rx="6"/><rect x="260" y="58" width="50" height="27" rx="6"/></svg>
+      <label>Vehicle A speed <input type="range" min="1" max="12" value="8.5" step="0.5"><output>8.5</output></label><button>Simulate</button>
+    </div>
+    <h3>From raw data to an interactive map</h3>
+    <ul>
+      <li>Built preprocessing workflows with imputation, cyclical time features, missingness indicators and VIF-based pruning.</li>
+      <li>Used Optuna Bayesian tuning to improve macro F1 across logistic regression, random forest and XGBoost classifiers. Combined families in soft voting ensembles to improve prediction stability.</li>
+      <li>Balanced neural network training with RandomOverSampler where class weighting was unavailable.</li>
+      <li>Created terminal tools to validate saved models on held-out datasets. Used ConvexHull and Folium to display collision clusters without overwhelming the map.</li>
+    </ul>
+    <p class="stack">Python · scikit-learn · XGBoost · Optuna · Folium · HDBSCAN · imbalanced-learn · pandas / NumPy · statsmodels · ConvexHull</p>
+    <a class="button dark" href="../maps/sheffield-collisions-map.html">Explore Folium map ↗</a>
+  </dialog>
+  <dialog id="coffee" aria-labelledby="coffee-title">
+    <small>Hybrid LLM + ML · Jun 2025</small>
+    <h2 id="coffee-title">Caffeine Recommender<span>.</span></h2>
+    <p>How can a system personalise recommendations before it has any users? I started with drink profiles and synthetic rule-based labels, validated a global model, then used real feedback to train per-user rankings.</p>
+    <div class="demo drinks"><b>Try the feedback loop</b><span>Rate a drink to change this illustrative ranking.</span><div id="ranking"></div><button>Reset ratings</button></div>
+    <h3>Separating language from ranking</h3>
+    <p>Strict prompting, low-temperature generation and JSON schema validation turn messy requests into structured inputs. The LLM explains model scores conversationally without changing the order.</p>
+    <p>User ratings and epsilon-greedy exploration reduce exposure bias. Sample-weighted updates inspired by FedAvg and FedNova help improve the global starting point without relying on one user’s data.</p>
+    <p class="stack">Python · OpenAI API · JSON Schema · Random forest · Linear regression · scikit-learn · Synthetic data · Feedback learning · Federated-style aggregation</p>
+    <div class="actions"><a class="button dark" href="https://github.com/georgp23/llm-ml-caffeine-assistant">View on GitHub ↗</a><a class="button" href="https://medium.com/@georgep23/from-zero-data-to-personalised-intelligence-a-hybrid-llm-and-ml-approach-3dfb80d6e9d2">Read on Medium ↗</a></div>
+  </dialog>
+  <dialog id="cv" aria-labelledby="cv-title">
+    <button class="button dark print">Print / Save PDF</button>
+    <h2 id="cv-title">George Pedder<span>.</span></h2>
+    <strong>Machine Learning Engineer · Sheffield, UK</strong>
+    <p><a href="https://georgp23.github.io/portfolio/">georgp23.github.io/portfolio</a> · <a href="https://github.com/georgp23">github.com/georgp23</a> · <a href="https://www.linkedin.com/in/george-p-28a83b1a5">LinkedIn</a></p>
+    <h3>Education &amp; focus</h3>
+    <p>BSc Computer Science, Sheffield Hallam University · Graduating 2028<br>Applied ML, automation, responsible AI, model validation and explainable software.</p>
+    <h3>Experience</h3><div id="cv-jobs"></div>
+    <h3>Selected projects</h3>
+    <p><b>IBM SHUmachers · Jan — May 2026</b> — Led SAC and rule-based TORCS driver development. Integrated local IBM Granite commentary. Fastest lap: 1:18, five seconds ahead of the competition.</p>
+    <p><b>Sheffield Collisions · Jan — May 2026</b> — Built an ML pipeline with 200+ models, 24 targets, Optuna tuning, ensemble validation and interactive Folium maps.</p>
+    <p><b>Hybrid recommender · Jun 2025</b> — Combined LLM-to-JSON parsing, synthetic data and feedback-driven personalisation.</p>
+    <p><b>Behavioural chess prediction · May 2025</b> — Used board-state encodings and player features to predict high-probability moves.</p>
+    <h3>Skills</h3><p id="cv-tools"></p>
+    <h3>Credentials</h3><div id="cv-awards"></div>
+  </dialog>
+</body>
+</html>
