@@ -55,6 +55,12 @@ nav a:hover::after, nav a[aria-current]::after { transform: scaleX(1); }
 .hero .landscape { overflow: clip; }
 .immersed .hero { overflow: hidden; }
 #work { position: relative; }
+.project-run { position: absolute; top: 0; z-index: 3; pointer-events: none; }
+#work.launched .dot { color: transparent; }
+#work.launched .dot::after { box-shadow: none; }
+#work.launched .art, #work.launched .art canvas { transform: none !important; transition: none; }
+#work.launched .preview { visibility: hidden; }
+.art .fracture { position: absolute; inset: 0; pointer-events: none; }
 .intro { padding-block: clamp(4rem,6.15vw,7rem) clamp(3.6rem,5.5vw,6rem); pointer-events: none; }
 .intro a, .intro button, .intro p, .intro h1 { pointer-events: auto; width: fit-content; }
 .eyebrow, small, .kind, .end, .scene-toggle, .socials span { font: 500 .77rem/1.5 var(--mono); }
