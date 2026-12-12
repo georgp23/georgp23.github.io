@@ -8,8 +8,10 @@ function resizeCanvas(canvas, ctx) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const width = canvas.offsetWidth;
   const height = canvas.offsetHeight;
-  canvas.width = Math.floor(width * dpr);
-  canvas.height = Math.floor(height * dpr);
+  const pixelWidth = Math.floor(width * dpr);
+  const pixelHeight = Math.floor(height * dpr);
+  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   return { width, height };
 }
@@ -48,13 +50,20 @@ function animateWhileVisible(target, drawFrame, threshold = 0.15) {
 
 if (cursor && ring && !prefersReducedMotion && window.matchMedia('(pointer: fine)').matches) {
   document.body.classList.add('custom-cursor-active');
-  document.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; });
-  (function animCursor() {
-    cursor.style.left = mx + 'px'; cursor.style.top = my + 'px';
+  let cursorFrame = 0;
+  document.addEventListener('mousemove', e => {
+    mx = e.clientX;
+    my = e.clientY;
+    if (!cursorFrame) cursorFrame = requestAnimationFrame(animCursor);
+  });
+  function animCursor() {
+    cursor.style.translate = `${mx}px ${my}px`;
     rx += (mx - rx) * 0.12; ry += (my - ry) * 0.12;
-    ring.style.left = rx + 'px'; ring.style.top = ry + 'px';
-    requestAnimationFrame(animCursor);
-  })();
+    const settled = Math.abs(mx - rx) < 0.01 && Math.abs(my - ry) < 0.01;
+    if (settled) { rx = mx; ry = my; }
+    ring.style.translate = `${rx}px ${ry}px`;
+    cursorFrame = settled ? 0 : requestAnimationFrame(animCursor);
+  }
 }
 
 // ─── SCROLL REVEAL ─────────────────────────────────────────────────────────
@@ -175,6 +184,7 @@ revEls.forEach(el => obs.observe(el));
   let frame = 0;
   const startAngle = 28;
   const endAngle = -135;
+  let lastProgress;
 
   function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
@@ -193,6 +203,8 @@ revEls.forEach(el => obs.observe(el));
   function updateTelescope() {
     frame = 0;
     const progress = smoothstep(getMidScreenProgress());
+    if (progress === lastProgress) return;
+    lastProgress = progress;
     const angle = startAngle + (endAngle - startAngle) * progress;
     telescope.style.setProperty('--cert-telescope-angle', `${angle.toFixed(2)}deg`);
     telescope.style.setProperty('--cert-lens-opacity', progress > 0.72 ? ((progress - 0.72) / 0.28).toFixed(2) : '0');
@@ -318,9 +330,8 @@ revEls.forEach(el => obs.observe(el));
     return t * t * (3 - 2 * t);
   }
 
-  function colorToRgb(color, shadeShift = 0) {
-    const channels = color.map(channel => Math.round(clamp(channel + shadeShift, 0, 255)));
-    return `rgb(${channels[0]}, ${channels[1]}, ${channels[2]})`;
+  function sameColor(a, b) {
+    return b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
   }
 
   function shiftedColor(color, shadeShift = 0) {
@@ -367,17 +378,21 @@ revEls.forEach(el => obs.observe(el));
   function renderLeafSeasonState(leaf) {
     const drop = leaf.drop;
     const visibleOpacity = drop ? drop.life : leaf.seasonDropped ? 0 : leaf.targetFade;
-    leaf.renderedFade = visibleOpacity;
-    leaf.el.style.opacity = visibleOpacity.toFixed(3);
-    leaf.el.style.pointerEvents = visibleOpacity > 0.04 ? 'all' : 'none';
+    if (visibleOpacity !== leaf.renderedFade) {
+      leaf.renderedFade = visibleOpacity;
+      leaf.el.style.opacity = visibleOpacity.toFixed(3);
+      leaf.el.style.pointerEvents = visibleOpacity > 0.04 ? 'all' : 'none';
+    }
 
     if (drop) {
       leaf.el.setAttribute(
         'transform',
         `translate(${(leaf.x + drop.x).toFixed(1)},${(leaf.y + drop.y).toFixed(1)}) rotate(${(leaf.rotation + drop.spin).toFixed(1)})`
       );
-    } else {
+      leaf.displaced = true;
+    } else if (leaf.displaced) {
       leaf.el.setAttribute('transform', leaf.baseTransform);
+      leaf.displaced = false;
     }
   }
 
@@ -464,43 +479,66 @@ revEls.forEach(el => obs.observe(el));
     return month + ((date.getDate() - 1) / daysInMonth);
   }
 
-  function applySeason(month) {
-    const state = getSeasonState(month);
-    const label = formatSeasonLabel(state.month);
-    const fullLabel = formatSeasonLabel(state.month, true);
-    if (seasonInput) seasonInput.value = state.month.toFixed(2);
+  function updateHoverColors(leaf) {
+    leaf.el.style.setProperty('--leaf-hover-fill', glowColor(leaf.color));
+    leaf.el.style.setProperty('--leaf-hover-vein', rgbaColor(brightenColor(leaf.veinColor), 0.86));
+  }
+
+  function updateMonthControls(month) {
+    const label = formatSeasonLabel(month);
     if (seasonOutput) seasonOutput.value = label;
     if (seasonDialLabel) seasonDialLabel.textContent = label;
     if (seasonDial) {
-      seasonDial.style.setProperty('--season-angle', `${(((state.month - 1) / 12) * 360).toFixed(2)}deg`);
-      seasonDial.setAttribute('aria-valuenow', String(monthNumber(state.month)));
-      seasonDial.setAttribute('aria-valuetext', fullLabel);
+      seasonDial.setAttribute('aria-valuenow', String(monthNumber(month)));
+      seasonDial.setAttribute('aria-valuetext', formatSeasonLabel(month, true));
     }
-    if (rainControlsGhost) {
-      const showGhost = state.month >= 10 && state.month < 11;
-      rainControlsGhost.classList.toggle('is-visible', showGhost);
-      rainControlsGhost.setAttribute('aria-hidden', showGhost ? 'false' : 'true');
+    for (const [sprite, showMonth] of [
+      [rainControlsGhost, 10], [rainControlsRabbit, 4],
+      [rainControlsFather, 6], [rainControlsMother, 3],
+    ]) {
+      if (!sprite) continue;
+      const visible = Math.floor(month) === showMonth;
+      sprite.classList.toggle('is-visible', visible);
+      sprite.setAttribute('aria-hidden', String(!visible));
     }
-    if (rainControlsRabbit) {
-      const showRabbit = state.month >= 4 && state.month < 5;
-      rainControlsRabbit.classList.toggle('is-visible', showRabbit);
-      rainControlsRabbit.setAttribute('aria-hidden', showRabbit ? 'false' : 'true');
+  }
+
+  let previousSeason;
+  function applySeason(month) {
+    const state = getSeasonState(month);
+    if (seasonInput) seasonInput.value = state.month.toFixed(2);
+    seasonDial?.style.setProperty('--season-angle', `${((state.month - 1) * 30).toFixed(2)}deg`);
+    if (!previousSeason || monthNumber(state.month) !== monthNumber(previousSeason.month)) {
+      updateMonthControls(state.month);
     }
-    if (rainControlsFather) {
-      const showFather = state.month >= 6 && state.month < 7;
-      rainControlsFather.classList.toggle('is-visible', showFather);
-      rainControlsFather.setAttribute('aria-hidden', showFather ? 'false' : 'true');
-    }
-    if (rainControlsMother) {
-      const showMother = state.month >= 3 && state.month < 4;
-      rainControlsMother.classList.toggle('is-visible', showMother);
-      rainControlsMother.setAttribute('aria-hidden', showMother ? 'false' : 'true');
+
+    // Long stretches of the year have identical foliage even as the dial moves.
+    const colorsChanged = !sameColor(state.color, previousSeason?.color) ||
+      !sameColor(state.vein, previousSeason?.vein);
+    const densityChanged = state.density !== previousSeason?.density;
+    previousSeason = state;
+    if (!colorsChanged && !densityChanged) {
+      if (leafDropTimer) updateLeafDrops();
+      return;
     }
 
     leafRegistry.forEach(leaf => {
+      if (colorsChanged) {
+        const color = shiftedColor(state.color, leaf.shadeShift);
+        const vein = shiftedColor(state.vein, leaf.shadeShift * 0.35);
+        if (!sameColor(color, leaf.color)) {
+          leaf.color = color;
+          leaf.body.setAttribute('fill', `rgb(${color.join(', ')})`);
+        }
+        if (!sameColor(vein, leaf.veinColor)) {
+          leaf.veinColor = vein;
+          leaf.vein.setAttribute('stroke', `rgb(${vein.join(', ')})`);
+        }
+        if (litLeaves.has(leaf)) updateHoverColors(leaf);
+      }
+      if (!densityChanged) return;
       const fade = smoothstep(leaf.seasonOrder - 0.18, leaf.seasonOrder + 0.04, state.density);
-      const leafColor = shiftedColor(state.color, leaf.shadeShift);
-      const veinColor = shiftedColor(state.vein, leaf.shadeShift * 0.35);
+      if (fade === leaf.lastFade) return;
 
       if (leaf.lastFade === undefined) {
         leaf.dropAnchor = fade;
@@ -516,10 +554,6 @@ revEls.forEach(el => obs.observe(el));
 
       leaf.targetFade = fade;
       leaf.lastFade = fade;
-      leaf.body.setAttribute('fill', colorToRgb(state.color, leaf.shadeShift));
-      leaf.vein.setAttribute('stroke', colorToRgb(state.vein, leaf.shadeShift * 0.35));
-      leaf.el.style.setProperty('--leaf-hover-fill', glowColor(leafColor));
-      leaf.el.style.setProperty('--leaf-hover-vein', rgbaColor(brightenColor(veinColor), 0.86));
       renderLeafSeasonState(leaf);
     });
 
@@ -562,7 +596,7 @@ revEls.forEach(el => obs.observe(el));
       shadeShift: Math.random() * 28 - 14,
       targetFade: 1,
       lastFade: undefined,
-      renderedFade: 1,
+      renderedFade: undefined,
       dropAnchor: 1,
       seasonDropped: false,
       drop: null,
@@ -931,17 +965,19 @@ revEls.forEach(el => obs.observe(el));
       const radius = GLOW_RADIUS * ageFactor * orderFactor;
       const rr = radius * radius;
 
-      getNearbyLeaves(point.x, point.y).forEach(({ el, x, y }) => {
-        const dx = x - point.x, dy = y - point.y;
-        if (dx * dx + dy * dy <= rr) nextLit.add(el);
+      getNearbyLeaves(point.x, point.y).forEach(leaf => {
+        const dx = leaf.x - point.x, dy = leaf.y - point.y;
+        if (dx * dx + dy * dy <= rr) nextLit.add(leaf);
       });
     });
 
-    litLeaves.forEach(el => {
-      if (!nextLit.has(el)) el.classList.remove('lit');
+    litLeaves.forEach(leaf => {
+      if (!nextLit.has(leaf)) leaf.el.classList.remove('lit');
     });
-    nextLit.forEach(el => {
-      if (!litLeaves.has(el)) el.classList.add('lit');
+    nextLit.forEach(leaf => {
+      if (litLeaves.has(leaf)) return;
+      updateHoverColors(leaf);
+      leaf.el.classList.add('lit');
     });
 
     litLeaves = nextLit;
@@ -988,7 +1024,7 @@ revEls.forEach(el => obs.observe(el));
       cancelAnimationFrame(glowFrame);
       glowFrame = 0;
     }
-    litLeaves.forEach(el => el.classList.remove('lit'));
+    litLeaves.forEach(leaf => leaf.el.classList.remove('lit'));
     litLeaves = new Set();
   }
 
@@ -1031,11 +1067,13 @@ revEls.forEach(el => obs.observe(el));
 (function initTreeRain() {
   const canvas = document.getElementById('tree-rain-canvas');
   const svg = document.getElementById('tree-svg');
-  if (!canvas || !svg || prefersReducedMotion) return;
+  if (!canvas || !svg) return;
 
   const ctx = canvas.getContext('2d');
   const metOffice = document.getElementById('met-office');
   const treeContainer = document.querySelector('.tree-container');
+  const sun = treeContainer.querySelector('.tree-sun');
+  const sunWash = treeContainer.querySelector('.tree-sun-wash');
   const metBadge = document.querySelector('.met-badge');
   const rainControls = document.querySelector('.rain-controls');
   const rainInput = document.getElementById('raininess');
@@ -1059,6 +1097,8 @@ revEls.forEach(el => obs.observe(el));
   let rainVisible = false;
   let rainFrame = 0;
   let elementRainBoxes = [];
+  let boxesDirty = true;
+  let badgeMoving = false;
   const MAX_RAIN = 125;
   const rain = [];
   const splashes = [];
@@ -1083,8 +1123,10 @@ revEls.forEach(el => obs.observe(el));
     const budgetDpr = Math.sqrt(maxBackingPixels / Math.max(W * H, 1));
     const dpr = Math.min(nativeDpr, budgetDpr);
 
-    canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
+    const pixelWidth = Math.round(W * dpr);
+    const pixelHeight = Math.round(H * dpr);
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     scale = Math.min(W / 500, H / 600);
@@ -1178,11 +1220,11 @@ revEls.forEach(el => obs.observe(el));
     return t * t * (3 - 2 * t);
   }
 
-  function mixRgb(a, b, t, alpha) {
+  function mixRgb(a, b, t) {
     const r = Math.round(a[0] + (b[0] - a[0]) * t);
     const g = Math.round(a[1] + (b[1] - a[1]) * t);
     const bl = Math.round(a[2] + (b[2] - a[2]) * t);
-    return `rgba(${r},${g},${bl},${alpha})`;
+    return `rgb(${r},${g},${bl})`;
   }
 
   function spawnSnowPile(x, y, snowFactor) {
@@ -1242,6 +1284,7 @@ revEls.forEach(el => obs.observe(el));
     if (rainOutput) rainOutput.value = `${raininess}%`;
     makeRain((raininess / 100) * MAX_RAIN);
     canvas.style.opacity = (0.18 + (raininess / 100) * 0.52).toFixed(2);
+    if (rainVisible) startRainLoop();
   }
 
   if (rainInput) {
@@ -1291,7 +1334,8 @@ revEls.forEach(el => obs.observe(el));
     windiness = Number(value);
     targetWindStrength = windiness / WIND_STRENGTH_AT_FULL;
     if (windOutput) windOutput.value = `${windiness}%`;
-    if (!windTweenFrame) windTweenFrame = requestAnimationFrame(tweenWindStrength);
+    if (prefersReducedMotion) applyWindStrength(targetWindStrength);
+    else if (!windTweenFrame) windTweenFrame = requestAnimationFrame(tweenWindStrength);
   }
 
   if (windInput) {
@@ -1303,12 +1347,10 @@ revEls.forEach(el => obs.observe(el));
     const t = sunniness / 100;
     if (syncControl && sunInput) sunInput.value = String(Math.round(sunniness));
     if (sunOutput) sunOutput.value = `${sunniness}%`;
-    if (treeContainer) {
-      treeContainer.style.setProperty('--sun-opacity', (0.03 + t * 0.72).toFixed(2));
-      treeContainer.style.setProperty('--sun-scale', (0.78 + t * 0.45).toFixed(3));
-      treeContainer.style.setProperty('--sun-wash-opacity', (t * 0.2).toFixed(2));
-      treeContainer.style.setProperty('--sun-ray-speed', `${(42 - t * 26).toFixed(1)}s`);
-    }
+    sun.style.setProperty('--sun-opacity', (0.03 + t * 0.72).toFixed(2));
+    sun.style.setProperty('--sun-scale', (0.78 + t * 0.45).toFixed(3));
+    sunWash.style.setProperty('--sun-wash-opacity', (t * 0.2).toFixed(2));
+    sun.style.setProperty('--sun-ray-speed', `${(42 - t * 26).toFixed(1)}s`);
     if (metOffice) {
       metOffice.style.setProperty('--met-sunlight-opacity', (0.03 + t * 0.25).toFixed(2));
     }
@@ -1340,7 +1382,8 @@ revEls.forEach(el => obs.observe(el));
   function updateSunFromScroll() {
     sunScrollFrame = 0;
     if (manualSunOverride) return;
-    setSunniness(Math.round(getSectionSunProgress() * 100), true);
+    const next = Math.round(getSectionSunProgress() * 100);
+    if (next !== sunniness) setSunniness(next, true);
   }
 
   function scheduleSunScrollUpdate() {
@@ -1374,8 +1417,7 @@ revEls.forEach(el => obs.observe(el));
     }
   }
 
-  function updateRain() {
-    const snowFactor = getSnowFactor();
+  function updateRain(snowFactor) {
     rain.forEach(d => {
       const prevX = d.x;
       const prevY = d.y;
@@ -1413,45 +1455,47 @@ revEls.forEach(el => obs.observe(el));
     updateSnowPiles(snowFactor);
   }
 
-  function drawRain() {
-    const snowFactor = getSnowFactor();
+  function drawRain(snowFactor) {
     ctx.clearRect(0, 0, W, H);
     ctx.lineCap = 'round';
 
+    ctx.fillStyle = 'rgb(248,252,255)';
     snowPiles.forEach(pile => {
       const pileAlpha = Math.min(0.95, Math.max(0, pile.life) * (0.58 + snowFactor * 0.55));
-      ctx.fillStyle = `rgba(248,252,255,${pileAlpha})`;
+      ctx.globalAlpha = pileAlpha;
       ctx.beginPath();
       ctx.arc(pile.x, pile.y, pile.r, 0, Math.PI * 2);
       ctx.fill();
     });
 
+    ctx.strokeStyle = mixRgb([160, 220, 255], [248, 252, 255], snowFactor);
+    ctx.lineWidth = 1 + snowFactor * 0.4;
     rain.forEach(d => {
-      ctx.strokeStyle = mixRgb([160, 220, 255], [248, 252, 255], snowFactor, d.alpha + snowFactor * 0.2);
-      ctx.lineWidth = 1 + snowFactor * 0.4;
+      ctx.globalAlpha = d.alpha + snowFactor * 0.2;
       ctx.beginPath();
       ctx.moveTo(d.x, d.y);
       ctx.lineTo(d.x - d.vx * 1.8, d.y - d.len);
       ctx.stroke();
     });
 
+    ctx.strokeStyle = mixRgb([170, 235, 255], [248, 252, 255], snowFactor);
+    ctx.lineWidth = 1;
     splashes.forEach(s => {
-      const a = Math.max(0, s.life / s.maxLife) * 0.4;
-      ctx.strokeStyle = mixRgb([170, 235, 255], [248, 252, 255], snowFactor, a);
-      ctx.lineWidth = 1;
+      ctx.globalAlpha = Math.max(0, s.life / s.maxLife) * 0.4;
       ctx.beginPath();
       ctx.moveTo(s.x, s.y);
       ctx.lineTo(s.x - s.vx * 2.5, s.y - s.vy * 2.5);
       ctx.stroke();
     });
 
+    ctx.fillStyle = mixRgb([160, 235, 255], [248, 252, 255], snowFactor);
     drips.forEach(d => {
-      const a = Math.max(0, d.life / d.maxLife) * 0.42;
-      ctx.fillStyle = mixRgb([160, 235, 255], [248, 252, 255], snowFactor, a);
+      ctx.globalAlpha = Math.max(0, d.life / d.maxLife) * 0.42;
       ctx.beginPath();
       ctx.arc(d.x, d.y, 1.4, 0, Math.PI * 2);
       ctx.fill();
     });
+    ctx.globalAlpha = 1;
   }
 
   function loop() {
@@ -1460,17 +1504,23 @@ revEls.forEach(el => obs.observe(el));
       return;
     }
 
-    // Elements can move because of reveal animations, transforms,
-    // layout changes, or changing seasonal controls.
-    refreshElementRainBoxes();
+    if (boxesDirty || badgeMoving) {
+      refreshElementRainBoxes();
+      boxesDirty = false;
+    }
 
-    updateRain();
-    drawRain();
-
-    rainFrame = requestAnimationFrame(loop);
+    const snowFactor = getSnowFactor();
+    updateRain(snowFactor);
+    drawRain(snowFactor);
+    rainFrame = rain.length || splashes.length || drips.length || snowPiles.length
+      ? requestAnimationFrame(loop) : 0;
   }
 
   function startRainLoop() {
+    if (prefersReducedMotion) {
+      drawRain(getSnowFactor());
+      return;
+    }
     if (!rainFrame) rainFrame = requestAnimationFrame(loop);
   }
 
@@ -1479,13 +1529,36 @@ revEls.forEach(el => obs.observe(el));
     rainFrame = 0;
   }
 
+  // Scrolling moves the obstacles and canvas together. Only remeasure on
+  // layout changes and while the badge's parent slides into view.
+  const content = metBadge?.closest('.met-content');
+  const boxObserver = new ResizeObserver(entries => {
+    boxesDirty = true;
+    // Text wrapping and font loading can resize the mobile tree without a window resize.
+    if (entries.some(entry => entry.target === canvas) &&
+        (canvas.offsetWidth !== W || canvas.offsetHeight !== H)) {
+      resizeRain();
+      if (rainVisible) startRainLoop();
+    }
+  });
+  [metOffice, content, metBadge, rainControls, canvas].forEach(el => {
+    if (el) boxObserver.observe(el);
+  });
+  for (const event of ['transitionrun', 'transitionend', 'transitioncancel']) {
+    content?.addEventListener(event, e => {
+      if (e.target !== content || e.propertyName !== 'transform') return;
+      badgeMoving = event === 'transitionrun';
+      boxesDirty = true;
+    });
+  }
   observeSectionVisibility(metOffice, visible => {
     rainVisible = visible;
+    boxesDirty = true;
+    metOffice.classList.toggle('weather-paused', !visible);
     if (visible) startRainLoop();
     else stopRainLoop();
   }, 0.15);
   resizeRain();
-  refreshElementRainBoxes();
   setWindiness(windiness);
   setSunniness(0, true);
   setRaininess(raininess);
@@ -1493,7 +1566,7 @@ revEls.forEach(el => obs.observe(el));
   window.addEventListener('scroll', scheduleSunScrollUpdate, { passive: true });
   window.addEventListener('resize', () => {
     resizeRain();
-    refreshElementRainBoxes();
+    boxesDirty = true;
     setRaininess(raininess);
     scheduleSunScrollUpdate();
   });
@@ -1505,20 +1578,24 @@ if (!canvas) {
   // track section not on page
 } else {
 const ctx    = canvas.getContext('2d');
-let W, H;
+let W, H, trackRadiusX;
 
 function resize() {
   const size = resizeCanvas(canvas, ctx);
   W = size.width;
   H = size.height;
+  trackRadiusX = Math.min(W * 0.42, Math.max(0, W / 2 - 26));
 }
 resize();
-window.addEventListener('resize', resize);
+window.addEventListener('resize', () => {
+  resize();
+  if (prefersReducedMotion) drawTrack();
+});
 
 // Oval track
 function trackPath(ctx) {
   const cx = W/2, cy = H/2;
-  const rx = W * 0.42, ry = H * 0.38;
+  const rx = trackRadiusX, ry = H * 0.38;
   ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI*2);
 }
 
@@ -1531,7 +1608,7 @@ const CARS = [
 
 function getPos(t) {
   const cx = W/2, cy = H/2;
-  const rx = W * 0.42, ry = H * 0.38;
+  const rx = trackRadiusX, ry = H * 0.38;
   const a = t * Math.PI * 2;
   return { x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) };
 }
@@ -1584,13 +1661,14 @@ function drawTrack() {
   ctx.restore();
 
   CARS.forEach(car => {
+    ctx.fillStyle = car.color;
     car.trail.forEach((p, i) => {
-      const a = i / car.trail.length;
+      ctx.globalAlpha = Math.floor(i / car.trail.length * 80) / 255;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 2, 0, Math.PI*2);
-      ctx.fillStyle = car.color + Math.floor(a * 80).toString(16).padStart(2,'0');
       ctx.fill();
     });
+    ctx.globalAlpha = 1;
 
     const pos = getPos(car.t);
     const angle = car.t * Math.PI * 2 + Math.PI/2;
@@ -1663,7 +1741,12 @@ if (slContainer && !prefersReducedMotion) {
     CH = size.height;
   }
   resizeCollision();
-  window.addEventListener('resize', resizeCollision);
+  window.addEventListener('resize', () => {
+    const oldWidth = CW, oldHeight = CH;
+    resizeCollision();
+    if (CW !== oldWidth || CH !== oldHeight) reset();
+    if (prefersReducedMotion) draw();
+  });
 
   const CAR = { len: 44, wid: 20 };
   const FRICTION = 0.975;
@@ -1930,14 +2013,19 @@ if (slContainer && !prefersReducedMotion) {
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   let CW = 0, CH = 0;
+  let barGradient;
 
   function resizeCaff() {
     const size = resizeCanvas(canvas, ctx);
     CW = size.width;
     CH = size.height;
+    barGradient = null;
   }
   resizeCaff();
-  window.addEventListener('resize', resizeCaff);
+  window.addEventListener('resize', () => {
+    resizeCaff();
+    if (prefersReducedMotion) draw();
+  });
 
   const drinks = [
     { name: 'Cold Brew',  score: 0.84, target: 0.84, displayY: 0, rankY: 0 },
@@ -1989,8 +2077,8 @@ if (slContainer && !prefersReducedMotion) {
     const padBot = 24;
     const rowAreaH = CH - padTop - padBot;
     const rowH = rowAreaH / drinks.length;
-    const nameW = 108;
-    const scoreW = 50;
+    const nameW = CW < 400 ? 80 : 108;
+    const scoreW = CW < 400 ? 40 : 50;
     const barX = padX + nameW;
     const barMaxW = CW - barX - padX - scoreW;
 
@@ -2018,6 +2106,12 @@ if (slContainer && !prefersReducedMotion) {
       ctx.fillText(t.toFixed(1), barX + barMaxW * t, padTop + rowAreaH + 14);
     });
 
+    if (!barGradient) {
+      barGradient = ctx.createLinearGradient(barX, 0, barX + barMaxW, 0);
+      barGradient.addColorStop(0,   'rgba(255,140,0,0.85)');
+      barGradient.addColorStop(0.6, 'rgba(255,200,80,0.85)');
+      barGradient.addColorStop(1,   'rgba(0,255,200,0.85)');
+    }
     drinks.forEach(d => {
       const y = padTop + d.displayY * rowH + rowH / 2;
 
@@ -2033,11 +2127,7 @@ if (slContainer && !prefersReducedMotion) {
 
       // bar fill
       const w = Math.max(0, Math.min(1, d.score)) * barMaxW;
-      const grad = ctx.createLinearGradient(barX, 0, barX + barMaxW, 0);
-      grad.addColorStop(0,   'rgba(255,140,0,0.85)');
-      grad.addColorStop(0.6, 'rgba(255,200,80,0.85)');
-      grad.addColorStop(1,   'rgba(0,255,200,0.85)');
-      ctx.fillStyle = grad;
+      ctx.fillStyle = barGradient;
       ctx.fillRect(barX, y - 8, w, 16);
 
       // bar end indicator
@@ -2112,6 +2202,10 @@ if (slContainer && !prefersReducedMotion) {
   };
 
   toggle.addEventListener('click', () => setOpen(!nav.classList.contains('open')));
+  window.matchMedia('(max-width: 900px)').addEventListener('change', () => setOpen(false));
+  document.addEventListener('pointerdown', e => {
+    if (nav.classList.contains('open') && !nav.contains(e.target)) setOpen(false);
+  });
   nav.querySelectorAll('.nav-links a').forEach(a => {
     a.addEventListener('click', () => setOpen(false));
   });
