@@ -1210,7 +1210,7 @@ function experience() {
 }
 
 function piano(title) {
-  const toggle=$('.piano'), keys=all('i',title);
+  const toggle=$('.piano'), keys=all('i',title),hero=title.closest('.hero');
   const notes=['C3','E3','G3','A3','C4','D4','E4','G4','A4','C5','D5','E5'];
   const frequencies=[48,52,55,57,60,62,64,67,69,72,74,76].map(midi=>440*2**((midi-69)/12));
   const chart=document.createElement('canvas'),ctx=chart.getContext('2d');
@@ -1248,8 +1248,45 @@ function piano(title) {
       key.animate([{translate:'0 0'},{translate:'0 -8%',color:'var(--orange)',offset:.25},{translate:'0 0'}],{duration:530});
     }
   }
-  // One viewport spans 3.43 m of air. Expand the envelope, never the spacing
-  // between crests. Phase travels at 1/200 speed to avoid temporal aliasing.
+  // Each trace spans 3.43 m of air. Slow the travelling phase, not the pitch
+  // ratios, so doubling the frequency still halves the wavelength.
+  function phase(i,voice,now,still) {
+    const elapsed=still ? 0 : Math.max(0,voice.bus ? audio.currentTime-voice.start :
+      (now-voice.created)/1000)/200;
+    return {cycles:tau*3.43/(343/frequencies[i]),offset:tau*frequencies[i]*elapsed};
+  }
+  function heldWave(width,now,still) {
+    const mobile=width<=680;
+    const left=mobile ? width*.06 : toggle.offsetLeft+toggle.offsetWidth+5;
+    const span=width-left-(mobile ? width*.06 : 0);
+    const top=mobile ? toggle.parentElement.offsetTop/2 : toggle.offsetTop+toggle.offsetHeight/2;
+    chart.style.top=`${top-90}px`;
+    const amplitude=mobile ? 16 : Math.min(44,top*.58);
+    const tones=Array.from(voices,([i,voice])=>({
+      ...phase(i,voice,now,still),
+      gain:still ? 1 : Math.min(1,(now-voice.created)/160)
+    }));
+    const ink=ctx.createLinearGradient(left,0,left+span,0);
+    ink.addColorStop(0,'#ff612a');
+    ink.addColorStop(.35,'#ff823e');
+    ink.addColorStop(.57,'#ffbd65');
+    ink.addColorStop(.83,'#36b6c0');
+    ink.addColorStop(1,'#36b6c000');
+    // Add signed displacements before drawing: peaks reinforce and opposite
+    // phases cancel. The shared taper lets the line grow out of the icon.
+    const samples=Math.ceil(span/2);
+    ctx.beginPath();
+    for(let j=0;j<=samples;j++) {
+      const u=j/samples;
+      let sum=0;
+      for(const tone of tones) sum+=tone.gain*Math.sin(tone.cycles*u-tone.offset);
+      const taper=Math.sin(Math.PI*u)**.65;
+      ctx.lineTo(left+span*u,90+amplitude*taper*sum/tones.length);
+    }
+    ctx.strokeStyle=ink;
+    ctx.lineWidth=mobile?1.8:2.4;
+    ctx.stroke();
+  }
   function plot() {
     const width=innerWidth,scale=Math.min(devicePixelRatio,2);
     if(chart.width!==Math.round(width*scale) || chart.height!==Math.round(180*scale)) {
@@ -1257,26 +1294,26 @@ function piano(title) {
       ctx.setTransform(scale,0,0,scale,0,0);
     }
     const still=!!$('.still'),first=voices.values().next().value;
+    ctx.clearRect(0,0,width,180);
+    const now=performance.now();
+    if(!still) frame=requestAnimationFrame(plot);
+    if(first.held) return heldWave(width,now,still);
     const origin=first.origin.getBoundingClientRect();
     const cx=origin.left+origin.width*.63,cy=90;
     chart.style.top=`${origin.top+origin.height*.77-cy}px`;
-    ctx.clearRect(0,0,width,180);
-    const now=performance.now();
     let k=0;
     for(const [i,voice] of voices) {
-      const wavelength=343/frequencies[i];
-      const elapsed=still ? 0 : Math.max(0,voice.bus ? audio.currentTime-voice.start :
-        (now-voice.created)/1000)/200;
+      const {cycles,offset}=phase(i,voice,now,still);
       const t=still ? .5 : Math.min(1,(now-voice.created)/1800);
-      const size=voice.held ? Math.min(1,t*6) : Math.sin(Math.PI*t);
-      const reach=width*Math.sqrt(voice.held ? Math.min(.62,t*3) : t);
+      const size=Math.sin(Math.PI*t);
+      const reach=width*Math.sqrt(t);
       if(!reach) continue;
       const amplitude=size*(voices.size===1?33:15+8*(k%5));
       ctx.beginPath();
       for(let x=Math.max(0,cx-reach);x<=Math.min(width,cx+reach);x+=2) {
-        const phase=tau*(3.43*(x-cx)/width/wavelength-frequencies[i]*elapsed);
+        const angle=cycles*(x-cx)/width-offset;
         const taper=Math.cos(Math.PI*(x-cx)/(2*reach));
-        ctx.lineTo(x,cy+Math.sin(phase)*amplitude*taper);
+        ctx.lineTo(x,cy+Math.sin(angle)*amplitude*taper);
       }
       ctx.strokeStyle=inks[k++%3];ctx.lineWidth=voices.size>5?1.45:2;ctx.stroke();
     }
@@ -1290,12 +1327,11 @@ function piano(title) {
       }
       ctx.globalAlpha=1;
     }
-    if(!still) frame=requestAnimationFrame(plot);
   }
   function sync() {
     cancelAnimationFrame(frame);
     if(!voices.size) return chart.remove();
-    const parent=$('dialog[open]') || document.body;
+    const parent=voices.values().next().value.held ? hero : $('dialog[open]') || document.body;
     if(chart.parentNode!==parent) parent.append(chart);
     plot();
   }
@@ -1317,7 +1353,7 @@ function piano(title) {
   }
   function sound(i,held,start,dot=null) {
     release(i);
-    const origin=dot || (held ? $('.dot',title) : keys[i]);
+    const origin=dot || keys[i];
     const voice={start,held,origin,chord:!!dot,strings:[],created:performance.now()};
     voices.set(i,voice);
     keys[i].ariaPressed=String(held);
@@ -1401,8 +1437,9 @@ function piano(title) {
   document.addEventListener('visibilitychange',()=>{if(document.hidden) silence();});
   window.addEventListener('pagehide',silence);
   new IntersectionObserver(([entry])=>{
-    if(!entry.isIntersecting && chart.parentNode===document.body) silence();
+    if(!entry.isIntersecting && !chart.closest('dialog')) silence();
   }).observe(title);
+  new ResizeObserver(()=>{if(chart.parentNode===hero) sync();}).observe(hero);
   for(const dialog of all('dialog')) {
     dialog.addEventListener('beforetoggle',silence);
     dialog.addEventListener('close',()=>{if(dialog.contains(chart)) silence();});
