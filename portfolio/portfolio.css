@@ -85,6 +85,8 @@ h1 :is(span,.dot) { margin-left: .015em; }
 .piano svg { width: 19px; height: 19px; }
 #name { touch-action: pan-y; }
 #name i { cursor: pointer; position: relative; }
+#name i[aria-pressed=true] { color: var(--orange); }
+.note-waves { position: fixed; left: 0; width: 100%; height: 180px; pointer-events: none; z-index: 20; }
 #name i::after { position: absolute; content: attr(data-note); font: 500 .8rem var(--mono); letter-spacing: 0; left: 50%; top: 12%; opacity: 0; color: var(--orange); pointer-events: none; }
 #name i.playing::after { animation: note .78s ease-out; }
 @keyframes note { 20% { opacity: 1; } to { translate: 8px -2.3rem; opacity: 0; } }
@@ -144,6 +146,10 @@ small { display: block; color: var(--body); margin-bottom: .5rem; }
 .bio h3 { margin: 2.2rem 0 1.2rem; }
 .tags { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; }
 .tags li { font: 500 .8rem var(--mono); border: 1px solid #c7cac7; padding: .55rem .85rem; border-radius: 99px; }
+.skill-key { display: flex; gap: .55rem 1rem; flex-wrap: wrap; margin-bottom: 1rem; font: 500 .75rem var(--mono); }
+.skill-key span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--kind); margin-right: 6px; }
+#skills li { border-color: var(--kind); background: color-mix(in srgb,var(--kind) 10%,transparent); padding-left: 1.4rem; position: relative; }
+#skills li::before { content: ""; position: absolute; width: 6px; height: 6px; top: calc(50% - 3px); left: 8px; border-radius: 50%; background: var(--kind); }
 .principles { margin-top: 5rem; }
 .principles > div:first-child p { max-width: 38ch; }
 details, .awards a { border-bottom: 1px solid var(--line); }
@@ -412,9 +418,9 @@ body.immersed { overflow: hidden; }
 .art { transition: transform .38s cubic-bezier(.18,.86,.2,1),box-shadow .4s; }
 .project:hover .art { box-shadow: 0 20px 35px -18px #18273977; }
 .preview { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .4s; }
-.project:is(:hover,:focus-visible,.lit) .preview { opacity: 1; }
+.project:is(:hover,:focus-visible) .preview { opacity: 1; }
 .preview::before,.preview::after { content: ""; position: absolute; animation-play-state: paused; }
-.project:is(:hover,:focus-visible,.lit) .preview::before,.project:is(:hover,:focus-visible,.lit) .preview::after { animation-play-state: running; }
+.project:is(:hover,:focus-visible) .preview::before,.project:is(:hover,:focus-visible) .preview::after { animation-play-state: running; }
 #circuit ~ .preview::before { inset: -60%; rotate: -31.5deg; background: repeating-linear-gradient(0deg,#fff7 0 1px,transparent 1px 11px); mask-image: repeating-linear-gradient(90deg,transparent 0 80px,#000 145px 176px,transparent 177px 265px); animation: rush .55s linear infinite paused; }
 @keyframes rush { to { transform: translateX(-265px); } }
 #streets ~ .preview::before,#streets ~ .preview::after { width: 56%; aspect-ratio: 1; left: 50%; top: 65%; translate:-50% -50%; border-radius: 50%; border: 3px solid #ff5824; box-shadow: inset 0 0 26px #ff631c66; animation: radar 2s ease-out infinite paused; }
@@ -464,6 +470,20 @@ dialog .discovery { position: sticky; margin: 1rem auto 0; left: auto; translate
 @keyframes breaktime { 0%,100% { scale: 0; } 14%,80% { scale: 1; } 30%,60% { rotate: 8deg; } 45% { rotate: -7deg; } }
 #flight canvas:not(.dot-stage) { width: 100%; display: block; margin-block: 1.2rem; border-radius: 14px; touch-action: none; user-select: none; }
 #flight output { font: 500 .85rem var(--mono); }
+.bonus { padding: clamp(1.1rem,3vw,2rem); }
+.bonus canvas { width: 100%; display: block; border-radius: 14px; margin-block: 1rem; touch-action: none; }
+.bonus .transport { justify-content: space-between; margin-bottom: .8rem; font: 500 .82rem var(--mono); }
+.bonus p { font-size: .93rem; }
+.bonus h2 { font-size: clamp(1.8rem,5vw,3rem); }
+#rail input { width: 100%; margin: 0; }
+.stations { display: flex; justify-content: space-between; margin-block: .25rem; }
+.stations button { width: 30px; height: 32px; font: 500 .75rem var(--mono); border-radius: 50%; }
+.stations [aria-current=true] { background: var(--orange); color: #111f32; }
+#rail h3 { margin: .6rem 0 0; }
+@media (orientation:landscape) and (max-height:650px) {
+  .bonus canvas { max-height: 54dvh; width: auto; max-width: 100%; margin: .6rem auto; }
+  .bonus h2 { font-size: 1.5rem; margin: 0; }
+}
 @media (max-width:680px) {
   .visitor { translate: -50% -135px; }
   .beam { height: 140px; }
@@ -475,7 +495,7 @@ dialog .discovery { position: sticky; margin: 1rem auto 0; left: auto; translate
 @media print {
   * { animation: none !important; }
   body:has(dialog[open]) { overflow: visible; }
-  body > :not(#cv), #cv button:not(.dot), .dot-stage { display: none !important; }
+  body > :not(#cv), #cv button:not(.dot), .dot-stage, .note-waves { display: none !important; }
   #cv::backdrop { background: white; }
   #cv { display: block; position: static; width: auto; max-width: none; height: auto; max-height: none; overflow: visible; padding: 0; margin: 0; background: white; font-size: 10pt; color: black; }
   #cv h2 { font-size: 28pt; margin: 0 0 5pt; }

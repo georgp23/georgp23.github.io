@@ -156,7 +156,14 @@
           <p>I’m a BSc Computer Science student at <strong>Sheffield Hallam University</strong>, graduating in 2028. I focus on machine learning, AI systems, automation and data-driven software.</p>
           <p>I’ve built ML pipelines, reinforcement learning agents, interactive dashboards and structured LLM workflows, both independently and in teams. I enjoy agile teamwork, writing clear technical documentation and communicating complex ideas to non-technical audiences.</p>
           <h3>Tools &amp; skills</h3>
-          <ul class="tags" id="skills"><li>Python</li><li>SQL</li><li>JavaScript</li><li>HTML / CSS</li><li>scikit-learn</li><li>TensorFlow</li><li>XGBoost</li><li>Optuna</li><li>NumPy / pandas</li><li>Folium / HDBSCAN</li><li>OpenAI API</li><li>JSON guardrails</li><li>Git / MySQL / SQLite</li><li>Chart.js / Figma</li></ul>
+          <div class="skill-key" aria-label="Skill categories"></div>
+          <ul class="tags" id="skills">
+            <li data-kind="Languages">Python</li><li data-kind="Languages">SQL</li><li data-kind="Languages">JavaScript</li><li data-kind="Languages">HTML / CSS</li>
+            <li data-kind="ML">scikit-learn</li><li data-kind="ML">TensorFlow</li><li data-kind="ML">XGBoost</li><li data-kind="ML">Optuna</li>
+            <li data-kind="Data">NumPy / pandas</li><li data-kind="Data">Folium / HDBSCAN</li>
+            <li data-kind="LLMs">OpenAI API</li><li data-kind="LLMs">JSON guardrails</li>
+            <li data-kind="Tooling">Git / MySQL / SQLite</li><li data-kind="Tooling">Chart.js / Figma</li>
+          </ul>
         </div>
       </div>
       <div class="split principles">
@@ -297,6 +304,22 @@
     <p>Hold the sky or Space to climb, release to dive. Fly through the beacons and catch the stars.</p>
     <canvas width="1200" height="660" aria-label="Pilot a paper plane between the mountain beacons" tabindex="0"></canvas>
     <div class="transport"><button class="button dark">Start flight</button><output aria-live="polite"></output></div>
+  </dialog>
+  <dialog id="breaker" class="bonus" aria-labelledby="breaker-title">
+    <small>GP Arcade · 02</small>
+    <h2 id="breaker-title">Project Break</h2>
+    <canvas width="1200" height="840" tabindex="0" aria-label="Break the three illustrated project covers with a ball and paddle"></canvas>
+    <div class="transport"><button class="button dark">Play</button><output></output></div>
+    <p>Drag, move your mouse or use ← → to steer. Catch falling sparks to widen the paddle.</p>
+  </dialog>
+  <dialog id="rail" class="bonus" aria-labelledby="rail-title">
+    <small>GP Rail · Sheffield</small>
+    <h2 id="rail-title">Career Express</h2>
+    <canvas width="1200" height="660" aria-label="Steam train crossing a mountain viaduct from dawn to night"></canvas>
+    <div class="transport"><button class="button dark">Play</button><output></output></div>
+    <input type="range" aria-label="Journey position" min="0" max="1000" value="0">
+    <div class="stations" aria-label="Jump to a stop"></div>
+    <h3></h3><p></p>
   </dialog>
   <div class="discovery" role="status" hidden></div>
 </body>
