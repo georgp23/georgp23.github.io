@@ -1226,24 +1226,28 @@ function piano(title) {
     toggle.setAttribute('aria-pressed','true');
     toggle.title='Mute piano';
   }
-  function strike(key) {
-    const index=keys.indexOf(key);
-    if(index<0) return;
-    if(!$('.still')) {
-      key.classList.remove('playing');
-      void key.offsetWidth;
+  function highlight(letters) {
+    if($('.still') || $('dialog[open]')) return;
+    letters.forEach(key=>key.classList.remove('playing'));
+    void title.offsetWidth;
+    for(const key of letters) {
       key.classList.add('playing');
       key.animate([{translate:'0 0'},{translate:'0 -8%',color:'var(--orange)',offset:.25},{translate:'0 0'}],{duration:530});
     }
+  }
+  function strike(key,when,volume=1) {
+    const index=keys.indexOf(key);
+    if(index<0) return;
+    if(when===undefined) highlight([key]);
     if(!audio || muted || toggle.getAttribute('aria-pressed')!=='true') return;
     // Slightly detuned strings and a short, bright hammer attack. Upper
     // partials die away faster than the sustained fundamental.
-    const hz=130.813*2**(offsets[index]/12), now=audio.currentTime;
+    const hz=130.813*2**(offsets[index]/12), now=when ?? audio.currentTime;
     for(const [ratio,level,decay] of [[1,.105,1.8],[1.002,.048,1.4],[2.001,.054,.95],[3.004,.024,.6],[4.01,.019,.31],[6.04,.016,.12]]) {
       const string=audio.createOscillator(), env=audio.createGain();
       string.frequency.value=hz*ratio;
       env.gain.setValueAtTime(0,now);
-      env.gain.linearRampToValueAtTime(level,now+.006);
+      env.gain.linearRampToValueAtTime(level*volume,now+.006);
       env.gain.exponentialRampToValueAtTime(.0001,now+decay);
       string.connect(env).connect(master);
       string.start(now);string.stop(now+decay);
@@ -1286,6 +1290,246 @@ function piano(title) {
     current=(Math.max(current,e.key==='ArrowLeft'?0:-1)+(e.key==='ArrowRight'?1:-1)+keys.length)%keys.length;
     strike(keys[current]);
   };
+  // One audio clock edge for the entire chord, with headroom for all 12 voices.
+  let lastChord=-Infinity;
+  return () => {
+    if (performance.now()-lastChord<180) return;
+    lastChord=performance.now();
+    enable();
+    const when=(audio?.currentTime ?? 0)+.035;
+    keys.forEach(key=>strike(key,when,.21));
+    highlight(keys);
+  };
+}
+
+// The periods share one short-lived drawing surface. Mount it in the current
+// dialog when necessary so the trail appears above the browser's modal layer.
+function punctuation(chord) {
+  const actions=[
+    ['.logo','Launch a miniature solar system','orbit'],
+    ['#name','Play all 12 notes together','chord'],
+    ['#work','Light up the project covers','projects'],
+    ['#experience','Trace the timeline','timeline'],
+    ['#about','Connect the skills','skills'],
+    ['#credentials','Draw a constellation','stars'],
+    ['#contact','Launch a paper plane','plane'],
+    ['#race-title','Wave the chequered flag','flag'],
+    ['#map-title','Collide two comets','impact'],
+    ['#coffee-title','Pour a latte heart','heart'],
+    ['#cv-title','Play all 12 notes together','chord'],
+    ['#flight-title','Launch a meteor shower','meteors'],
+    ['.timeline article','Summon a tiny storm','storm']
+  ];
+  const stage=document.createElement('canvas');
+  stage.className='dot-stage';
+  stage.setAttribute('aria-hidden','true');
+  const ctx=stage.getContext('2d');
+  let frame, timer;
+  function clear() {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    stage.remove();
+    all('.project.lit').forEach(card=>card.classList.remove('lit'));
+  }
+  for(const [selector,label,effect] of actions) {
+    const host=$(selector), button=document.createElement('button');
+    button.type='button';
+    button.className='dot';
+    button.title=label;
+    button.setAttribute('aria-label',label);
+    if(effect==='storm') {
+      button.classList.add('beacon');
+      host.prepend(button);
+    } else {
+      button.textContent='.';
+      $('span',host).replaceWith(button);
+    }
+    button.onclick=()=>{
+      if(effect==='chord') chord();
+      play(button,effect);
+    };
+  }
+  function play(button,effect) {
+    clear();
+    const parent=button.closest('dialog') || document.body;
+    parent.append(stage);
+    const w=innerWidth,h=innerHeight;
+    const scale=Math.min(devicePixelRatio,2,Math.sqrt(1750000/(w*h)));
+    stage.width=Math.round(w*scale);stage.height=Math.round(h*scale);
+    ctx.setTransform(scale,0,0,scale,0,0);
+    const box=button.getBoundingClientRect();
+    const x=box.left+box.width*.63,y=box.top+box.height*.77;
+    const still=!!$('.still');
+    const target={
+      projects:'.project .art',skills:'#skills li',timeline:'.timeline article:not([hidden]) small'
+    }[effect];
+    const targets=target ? all(target) : [];
+    const destinations=targets.map(el=>{
+      const b=el.getBoundingClientRect();
+      return {el,x:b.left+b.width/2,y:b.top+b.height/2};
+    }).filter(p=>p.y<h && p.y>0);
+    // On a stacked phone layout the targets can be several screens away.
+    // Bring a compact fan of their labels to the period instead.
+    if(targets.length && !destinations.length) {
+      const labels=targets.slice(0,5);
+      labels.forEach((el,i)=>{
+        const text=effect==='projects' ? ['Racing','Collisions','Coffee'][i] : el.textContent;
+        destinations.push({text,x:w*.5+(i%2?1:-1)*Math.min(80,w*.22),
+          y:y+(y>h/2?-1:1)*(57+i*38)});
+      });
+    }
+    if(effect==='projects') all('.project').forEach(card=>card.classList.add('lit'));
+    const start=performance.now();
+    const duration=effect==='orbit'?3200:2200;
+    function draw(now) {
+      const t=still ? .68 : Math.max(0,Math.min(1,(now-start)/duration));
+      if(!button.getClientRects().length || t>=1) return clear();
+      ctx.clearRect(0,0,w,h);
+      ctx.save();
+      ctx.lineCap='round';ctx.lineJoin='round';
+      ctx.globalAlpha=Math.min(1,(1-t)*5);
+      dotScene(ctx,effect,t,x,y,w,h,destinations,still);
+      ctx.restore();
+      if(still) timer=setTimeout(clear,1400);
+      else frame=requestAnimationFrame(draw);
+    }
+    draw(start);
+  }
+}
+
+function dotScene(ctx,effect,t,x,y,w,h,destinations,still) {
+  const orange='#ff612a', gold='#ffb343', blue='#42baca';
+  const clamp=n=>Math.max(0,Math.min(1,n));
+  const r=Math.min(w*.29,137);
+  const cx=Math.max(r+6,Math.min(w-r-6,x)),cy=Math.max(80,Math.min(h-85,y));
+  function ring(a,b,radius,color,width=2) {
+    ctx.beginPath();ctx.arc(a,b,radius,0,tau);
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+  }
+  function star(a,b,size,color) {
+    polygon(ctx,[[a-size,b],[a-2,b-2],[a,b-size],[a+2,b-2],[a+size,b],[a+2,b+2],[a,b+size],[a-2,b+2]],color);
+  }
+  if(t<.3) ring(x,y,4+110*t,orange,3-9*t);
+  if(destinations.length) {
+    destinations.forEach((target,i)=>{
+      const {el,x:tx,y:ty,text}=target;
+      const u=clamp((t-i*.35/destinations.length)*2.6);
+      if(!u) return;
+      const points=[];
+      for(let j=0;j<=24;j++) {
+        const p=u*j/24;
+        points.push([x+(tx-x)*p,y+(ty-y)*p-65*Math.sin(p*Math.PI)]);
+      }
+      const ink=[orange,blue,gold][i%3];
+      path(ctx,points,ink+'77',1.5);
+      path(ctx,points.slice(-5),ink,3);
+      const [a,b]=points.at(-1);
+      disc(ctx,a,b,5,ink);
+      if(u===1) {
+        ring(a,b,10+4*Math.sin(t*tau*3),ink);
+        if(text) {
+          ctx.font='bold 13px monospace';ctx.textAlign='center';
+          const width=ctx.measureText(text).width+24;
+          ctx.fillStyle='#102039';ctx.beginPath();
+          ctx.roundRect(a-width/2,b-15,width,30,15);ctx.fill();
+          ctx.fillStyle='white';ctx.fillText(text,a,b+5);
+        } else if(!still && !target.pulsed) {
+          target.pulsed=true;
+          el.animate([{scale:1},{scale:1.06,boxShadow:`0 0 25px ${ink}88`},{scale:1}],
+            {duration:580});
+        }
+      }
+    });
+  } else if(effect==='chord') {
+    for(let k=0;k<5;k++) {
+      const points=[];
+      for(let i=0;i<=120;i++) {
+        const u=i/120;
+        const amp=Math.sin(u*Math.PI)*Math.sin(t*Math.PI)*(15+k*8);
+        points.push([x+(u-.5)*w*2*Math.sqrt(t),y+amp*Math.sin(u*39+k*.7-t*15)]);
+      }
+      path(ctx,points,[orange,gold,blue,gold,orange][k],2);
+    }
+    for(let i=0;i<12;i++) {
+      const a=i*tau/12+t;
+      star(x+r*Math.cos(a)*t*1.6,y+r*Math.sin(a)*t,7,i%2?gold:orange);
+    }
+  } else if(effect==='orbit') {
+    const a=x+75*clamp(t*6),b=y+60*clamp(t*6);
+    disc(ctx,a,b,14,orange);
+    for(let i=1;i<=4;i++) {
+      const angle=t*tau*(5-i)+i;
+      ctx.save();ctx.translate(a,b);ctx.rotate(-.5);
+      ctx.beginPath();ctx.ellipse(0,0,27*i,11*i,0,0,tau);
+      ctx.strokeStyle='#f2835599';ctx.lineWidth=1.4;ctx.stroke();
+      disc(ctx,27*i*Math.cos(angle),11*i*Math.sin(angle),3+i,[orange,blue,gold,orange,'#8496bb'][i]);
+      ctx.restore();
+    }
+  } else if(effect==='stars' || effect==='heart') {
+    const heart=effect==='heart';
+    const points=heart ? Array.from({length:91},(_,i)=>{
+      const a=i*tau/90;
+      return [16*Math.sin(a)**3,-13*Math.cos(a)+5*Math.cos(2*a)+2*Math.cos(3*a)+Math.cos(4*a)];
+    }) : [[-3,-7],[-12,-7],[-16,-2],[-15,5],[-11,8],[-4,7],[-4,1],[-9,1],[2,8],[2,-7],[11,-7],[15,-3],[13,1],[2,1]];
+    const visible=points.slice(0,1+Math.floor(clamp(t*1.65)*points.length))
+      .map(([a,b])=>[cx+a*r/17,cy+b*r/22]);
+    path(ctx,visible,'#13273999',6);
+    path(ctx,visible,heart?'#ffc991':orange,3);
+    if(!heart) visible.forEach(([a,b],i)=>star(a,b,7+3*Math.sin(i+t*15),i%2?blue:gold));
+    else for(let i=1;i<=3;i++) {
+      const f=1-i*.21;
+      path(ctx,visible.map(([a,b])=>[cx+(a-cx)*f,cy+(b-cy)*f]),[orange,gold,'#bd7c51'][i-1],4);
+    }
+    disc(ctx,...visible.at(-1),6,orange);
+  } else if(effect==='plane') {
+    const route=u=>[x+(w-x+50)*u-r*.65*Math.sin(u*tau*2),y-105*Math.sin(u*Math.PI)+56*Math.sin(u*tau*2)];
+    const [a,b]=route(t),[c,d]=route(t+.001);
+    ctx.setLineDash([6,7]);
+    path(ctx,Array.from({length:100},(_,i)=>route(t*i/99)),gold,2);
+    ctx.translate(a,b);ctx.rotate(Math.atan2(d-b,c-a));
+    polygon(ctx,[[-22,-14],[28,0],[-22,14],[-12,0]],'#fff4d2');
+    polygon(ctx,[[-12,0],[28,0],[-22,14]],orange);
+  } else if(effect==='flag') {
+    const size=r/9;
+    for(let i=0;i<16;i++) for(let j=0;j<6;j++) {
+      const wave=k=>Math.sin(k*.45-t*14)*size*.8;
+      const a=cx+(i-8)*size,b=cy+(j-3)*size;
+      const left=wave(i),right=wave(i+1);
+      polygon(ctx,[[a,b+left],[a+size,b+right],[a+size,b+size+right],[a,b+size+left]],(i+j)%2?'#fff7e5':'#142938');
+    }
+    path(ctx,[[cx-r,cy+r*.5],[cx+r,cy+r*.5]],orange,4);
+    disc(ctx,cx+r*(2*t-1),cy+r*.5,9,orange);
+  } else if(effect==='storm') {
+    const a=x+65,b=Math.max(45,y-55);
+    for(let i=0;i<3;i++) disc(ctx,a+(i-1)*31,b+(i%2?-14:0),25+i*2,'#54758e');
+    for(let i=0;i<24;i++) {
+      const dx=a-45+i*4,dy=b+24+(t*240+i*17)%65;
+      path(ctx,[[dx,dy],[dx-4,dy+10]],blue,2);
+    }
+    if(t>.22) polygon(ctx,[[a,b],[a+19,b],[a+3,b+27],[a+17,b+27],[a-19,b+72],[a-7,b+35],[a-21,b+35]],gold);
+  } else if(effect==='impact') {
+    const u=clamp((t-.37)*1.8);
+    if(!u) {
+      for(const s of [-1,1]) {
+        const a=cx+s*r*(1-t/.37);
+        path(ctx,[[a+s*70,cy],[a,cy]],s>0?blue:orange,6);
+        disc(ctx,a,cy,13,s>0?blue:orange);
+      }
+    } else {
+      ring(cx,cy,r*u,orange);
+      for(let i=0;i<48;i++) {
+        const a=i*tau/48,dist=r*Math.sqrt(u)*(1+.45*Math.sin(i*17));
+        const point=d=>[cx+Math.cos(a)*d,cy+Math.sin(a)*d+u*u*40];
+        path(ctx,[point(dist),point(dist+12)],i%2?gold:blue,3);
+      }
+    }
+  } else {
+    for(let i=0;i<22;i++) {
+      const f=(t+i*.37)%1,a=w*((i*.618)%1)+110-f*250,b=cy-125+f*285;
+      path(ctx,[[a+38,b-43],[a,b]],i%2?gold:blue,2);
+      star(a,b,9,orange);
+    }
+  }
 }
 
 function motionDetails() {
@@ -1302,7 +1546,7 @@ function motionDetails() {
     });
     node.replaceWith(...letters);
   }
-  piano(title);
+  punctuation(piano(title));
   // Reveal once. The content is visible by default, including without JS.
   const reveal = new IntersectionObserver(entries=>{
     for (const entry of entries) {
@@ -1358,7 +1602,7 @@ function caffeinate() {
 }
 
 function secrets() {
-  const brand=$('.brand'), car=$('.gondola'), visitor=$('.visitor');
+  const brand=$('.logo'), car=$('.gondola'), visitor=$('.visitor');
   let taps=0, lastTap=0;
   brand.addEventListener('click',event=>{
     const now=performance.now();
