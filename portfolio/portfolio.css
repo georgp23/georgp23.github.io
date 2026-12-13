@@ -154,7 +154,10 @@ small { display: block; color: var(--body); margin-bottom: .5rem; }
 .tags { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; }
 .tags li { font: 500 .8rem var(--mono); border: 1px solid #c7cac7; padding: .55rem .85rem; border-radius: 99px; }
 .skill-key { display: flex; gap: .55rem 1rem; flex-wrap: wrap; margin-bottom: 1rem; font: 500 .75rem var(--mono); }
-.skill-key span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--kind); margin-right: 6px; }
+.skill-key > *::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--kind); margin-right: 6px; }
+.skill-key button { padding-block: 7px; margin-block: -7px; }
+.skill-key button:is(:hover,:focus-visible,[aria-busy=true])::before { box-shadow: 0 0 0 4px #e6683333; }
+#skills li:lang(ja) { font-family: "Yu Gothic", "Hiragino Sans", sans-serif; }
 #skills li { border-color: var(--kind); background: color-mix(in srgb,var(--kind) 10%,transparent); padding-left: 1.4rem; position: relative; }
 #skills li::before { content: ""; position: absolute; width: 6px; height: 6px; top: calc(50% - 3px); left: 8px; border-radius: 50%; background: var(--kind); }
 .principles { margin-top: 5rem; }
@@ -174,7 +177,6 @@ details[open] summary::after { content: "−"; }
 .barrel, .target { transition: transform .6s cubic-bezier(.2,.78,.32,1); }
 .awards a { display: block; position: relative; padding: 1.6rem 2.7rem 1.6rem 0; font-size: 1.3rem; font-weight: 600; letter-spacing: -.03em; }
 .awards a:first-child { padding-top: 0; }
-.awards span { display: block; font: .8rem var(--mono); color: var(--body); margin-top: .5rem; }
 .awards svg { position: absolute; right: 0; bottom: 1.6rem; }
 footer { background: var(--ink); color: var(--paper); }
 footer .block p { color: #bcc4c7; margin-top: 1.4rem; max-width: 38ch; }
@@ -477,20 +479,12 @@ dialog .discovery { position: sticky; margin: 1rem auto 0; left: auto; translate
 @keyframes breaktime { 0%,100% { scale: 0; } 14%,80% { scale: 1; } 30%,60% { rotate: 8deg; } 45% { rotate: -7deg; } }
 #flight canvas:not(.dot-stage) { width: 100%; display: block; margin-block: 1.2rem; border-radius: 14px; touch-action: none; user-select: none; }
 #flight output { font: 500 .85rem var(--mono); }
-.bonus { padding: clamp(1.1rem,3vw,2rem); }
-.bonus canvas { width: 100%; display: block; border-radius: 14px; margin-block: 1rem; touch-action: none; }
-.bonus .transport { justify-content: space-between; margin-bottom: .8rem; font: 500 .82rem var(--mono); }
-.bonus p { font-size: .93rem; }
-.bonus h2 { font-size: clamp(1.8rem,5vw,3rem); }
-#rail input { width: 100%; margin: 0; }
-.stations { display: flex; justify-content: space-between; margin-block: .25rem; }
-.stations button { width: 30px; height: 32px; font: 500 .75rem var(--mono); border-radius: 50%; }
-.stations [aria-current=true] { background: var(--orange); color: #111f32; }
-#rail h3 { margin: .6rem 0 0; }
-@media (orientation:landscape) and (max-height:650px) {
-  .bonus canvas { max-height: 54dvh; width: auto; max-width: 100%; margin: .6rem auto; }
-  .bonus h2 { font-size: 1.5rem; margin: 0; }
-}
+#experience.winding .dot { color: transparent; }
+#experience.winding .dot::after { box-shadow: none; }
+#experience.winding .timeline article { opacity: var(--exposure,1); }
+#experience.winding .timeline small[data-roll] { position: relative; color: transparent; }
+#experience.winding .timeline small[data-roll]::after { content: attr(data-roll); position: absolute; inset: 0; color: var(--orange); }
+.clockwork { position: fixed; inset: 0; z-index: 4; pointer-events: none; width: 100%; height: 100%; }
 @media (max-width:680px) {
   .visitor { translate: -50% -135px; }
   .beam { height: 140px; }

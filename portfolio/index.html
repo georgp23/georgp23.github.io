@@ -101,7 +101,7 @@
           <div><strong>Landscape</strong><button type="reset">Reset</button></div>
           <label>Elevation<input type="range" min="65" max="120" value="100" name="height"></label>
           <label>Sunlight<input type="range" min="0" max="100" value="80" name="sunlight"></label>
-          <label><span id="precipitation">Rain</span><input type="range" min="0" max="100" value="0" name="rain"></label>
+          <label><span id="precipitation">Rain</span><input type="range" min="0" max="100" value="32" name="rain"></label>
           <label>Wind<input type="range" min="0" max="100" value="25" name="wind"></label>
           <label>Season<select name="season"><option>Summer</option><option>Autumn</option><option>Winter</option><option>Spring</option></select></label>
           <label>Night sky<input name="night" type="checkbox"></label>
@@ -158,11 +158,20 @@
           <h3>Tools &amp; skills</h3>
           <div class="skill-key" aria-label="Skill categories"></div>
           <ul class="tags" id="skills">
-            <li data-kind="Languages">Python</li><li data-kind="Languages">SQL</li><li data-kind="Languages">JavaScript</li><li data-kind="Languages">HTML / CSS</li>
-            <li data-kind="ML">scikit-learn</li><li data-kind="ML">TensorFlow</li><li data-kind="ML">XGBoost</li><li data-kind="ML">Optuna</li>
-            <li data-kind="Data">NumPy / pandas</li><li data-kind="Data">Folium / HDBSCAN</li>
-            <li data-kind="LLMs">OpenAI API</li><li data-kind="LLMs">JSON guardrails</li>
-            <li data-kind="Tooling">Git / MySQL / SQLite</li><li data-kind="Tooling">Chart.js / Figma</li>
+            <li data-kind="Languages" data-es="Pitón" data-ja="錦蛇">Python</li>
+            <li data-kind="Languages" data-es="LCE" data-ja="構照言">SQL</li>
+            <li data-kind="Languages" data-es="JavaGuion" data-ja="ジャバ台本">JavaScript</li>
+            <li data-kind="Languages" data-es="LMHT / HEC" data-ja="超文記言 / 階様表">HTML / CSS</li>
+            <li data-kind="ML" data-es="cienkit-aprende" data-ja="科学キット・学習">scikit-learn</li>
+            <li data-kind="ML" data-es="TensoresFlujo" data-ja="テンソル流">TensorFlow</li>
+            <li data-kind="ML" data-es="XGImpulso" data-ja="極勾ブースト">XGBoost</li>
+            <li data-kind="ML" data-es="Optimuna" data-ja="最適チューナ">Optuna</li>
+            <li data-kind="Data" data-es="NumPi / ososPanda" data-ja="数パイ / パンダたち">NumPy / pandas</li>
+            <li data-kind="Data" data-es="Hoja / AEJBD" data-ja="葉っぱ / 階密空群">Folium / HDBSCAN</li>
+            <li data-kind="LLMs" data-es="IPA de IAAbierta" data-ja="開放AI・応プ接">OpenAI API</li>
+            <li data-kind="LLMs" data-es="Barandillas NOJG" data-ja="ジャ台物記の安全柵">JSON guardrails</li>
+            <li data-kind="Tooling" data-es="Idiota / MiLCE / LCELigero" data-ja="アホ / マイ構照言 / 構照言ライト">Git / MySQL / SQLite</li>
+            <li data-kind="Tooling" data-es="Gráfico.js / Figura" data-ja="グラフ.js / 図グマ">Chart.js / Figma</li>
           </ul>
         </div>
       </div>
@@ -205,7 +214,7 @@
         </button>
       </div>
       <div class="awards">
-        <a href="https://learn.turing.ac.uk/admin/tool/certificate/view.php?code=9869687976GP"><small>The Alan Turing Institute · Oct 2025</small>Operationalising Ethics in AI — Expert<span>ID: 9869687976GP</span><svg class="up"><use href="#arrow"/></svg></a>
+        <a href="https://learn.turing.ac.uk/admin/tool/certificate/view.php?code=9869687976GP"><small>The Alan Turing Institute · Oct 2025</small>Operationalising Ethics in AI — Expert<svg class="up"><use href="#arrow"/></svg></a>
         <a href="https://issuer.gutenbergcerts.com/verify.html?url=https://issuer.gutenbergcerts.com/cert_issuer/api/v1.0/certificate/20250529-RESE-31ep_b5abe7dd-7c09-4481-9f0b-14f7a2b0dcc0.pdf"><small>Scite · Aug 2025</small>AI for Research — Scite Summer Bootcamp<svg class="up"><use href="#arrow"/></svg></a>
         <a href="https://www.credly.com/badges/fd68d97a-2ea1-4af7-8b72-682fae6eb0db/public_url"><small>IBM · Jul 2025</small>Machine Learning for Data Science Projects<svg class="up"><use href="#arrow"/></svg></a>
         <a href="https://www.credly.com/badges/1fa4505e-e138-4618-8526-e9ee8eb518ba/linked_in_profile"><small>IBM · Feb 2025</small>Artificial Intelligence Fundamentals<svg class="up"><use href="#arrow"/></svg></a>
@@ -304,15 +313,6 @@
     <p>Hold the sky or Space to climb, release to dive. Fly through the beacons and catch the stars.</p>
     <canvas width="1200" height="660" aria-label="Pilot a paper plane between the mountain beacons" tabindex="0"></canvas>
     <div class="transport"><button class="button dark">Start flight</button><output aria-live="polite"></output></div>
-  </dialog>
-  <dialog id="rail" class="bonus" aria-labelledby="rail-title">
-    <small>GP Rail · Sheffield</small>
-    <h2 id="rail-title">Career Express</h2>
-    <canvas width="1200" height="660" aria-label="Steam train crossing a mountain viaduct from dawn to night"></canvas>
-    <div class="transport"><button class="button dark">Play</button><output></output></div>
-    <input type="range" aria-label="Journey position" min="0" max="1000" value="0">
-    <div class="stations" aria-label="Jump to a stop"></div>
-    <h3></h3><p></p>
   </dialog>
   <div class="discovery" role="status" hidden></div>
 </body>
