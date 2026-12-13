@@ -1705,25 +1705,22 @@ function projectDrive() {
   };
 }
 
-function abseil() {
+function ascent() {
   const section=$('#experience'),timeline=$('.timeline',section);
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
-  canvas.className='abseil';
+  canvas.className='ascent';
   canvas.setAttribute('aria-hidden','true');
   const navy='#122638',orange='#ff5d27',gold='#ffc15b',paper='#fff1d0';
   const clamp=v=>Math.min(1,Math.max(0,v));
   const ease=v=>{const u=clamp(v);return u*u*(3-2*u);};
   const mix=(a,b,u)=>a+(b-a)*u;
 
-  // The harness is the origin. Boots extend on a push and tuck on landing.
-  function climber(t,kick,wave) {
-    function limb(points,ink,width) {
-      path(ctx,points,navy,width+2);
-      path(ctx,points,ink,width);
-    }
-    const skin='#f5b67e',shirt='#338c89',hair='#52352b';
-    const gesture=Math.sin(t*15)*wave;
-    // Bent knees, dark trousers and rubber-toed climbing shoes.
+  const skin='#f5b67e',shirt='#338c89',hair='#52352b';
+  function limb(points,ink,width) {
+    path(ctx,points,navy,width+2);
+    path(ctx,points,ink,width);
+  }
+  function rappel(kick) {
     for(const side of [-1,1]) {
       const knee=8+side*3+kick*4,boot=7+side*6+kick*9;
       const sole=15-side*3-kick*(6+side*2);
@@ -1737,26 +1734,65 @@ function abseil() {
     limb([[-8,-18],[-6,-12]],skin,4);
     limb([[-7,-12],[-1,-2]],shirt,10);
     path(ctx,[[-10,-14],[-1,-8],[2,-3]],paper,1.5);
+    harness(kick);
+    limb([[-10,-11],[-16,-6],[-9,-1]],skin,3.5);
+    limb([[-10,-12],[-13,-9]],shirt,5);
+    disc(ctx,-9,-1,2.5,skin);
+    ctx.translate(-8,-23+kick);
+    ctx.rotate(.1+kick*.22);
+    helmet();
+  }
+  // Hand and shoe positions are relative to the rope, not the moving hips.
+  function climber(contacts,lean,push) {
+    // Solve each two-link limb from its planted end.
+    function joint([x,y],[a,b],length,side) {
+      const dx=a-x,dy=b-y,d=Math.max(.1,Math.hypot(dx,dy));
+      const bend=side*Math.sqrt(Math.max(0,length*length-d*d/4))/d;
+      return [x+dx/2-dy*bend,y+dy/2+dx*bend];
+    }
+    const hip=[lean,0],shoulder=[lean+2,-13];
+    for(const [i,{foot}] of contacts.entries()) {
+      const [x,y]=foot,ankle=[x-3,y-2];
+      const knee=joint(hip,ankle,i?11:12,-1);
+      limb([hip,knee,ankle],i?'#496072':'#30475b',4.5);
+      limb([ankle,[x+1,y-1]],gold,3);
+      path(ctx,[[x-4,y],[x+2,y],[x+2,y-1]],navy,1.6);
+    }
+    function arm(hand,near) {
+      const root=[shoulder[0]+(near?-2:2),shoulder[1]];
+      const elbow=joint(root,hand,near?11:12,hand[0]<root[0]?-1:1);
+      limb([root,elbow,hand],skin,3.5);
+      limb([root,[mix(root[0],elbow[0],.48),mix(root[1],elbow[1],.48)]],shirt,5);
+      disc(ctx,...hand,2.6,skin);
+    }
+    arm(contacts[0].hand,false);
+    ctx.translate(lean,0);
+    limb([[2,-19],[2,-12]],skin,4);
+    limb([[2,-12],[0,-2]],shirt,10);
+    path(ctx,[[-2,-14],[3,-8],[4,-3]],paper,1.5);
+    harness(push);
+    ctx.translate(-lean,0);
+    arm(contacts[1].hand,true);
+    ctx.translate(lean,-24);
+    ctx.rotate(-.34+push*.09);
+    helmet();
+  }
+  function harness(push) {
     // Waist belt, leg loop and a small rack of swinging carabiners.
     limb([[-6,1],[4,-4]],navy,3);
     path(ctx,[[2,5],[6,1]],orange,2);
     disc(ctx,4,-3,2.2,gold);
     for(let i=0;i<3;i++) {
       ctx.save();
-      ctx.translate(-7+i*3,1-i*.8);ctx.rotate(.24+kick*.6+i*.14);
+      ctx.translate(-7+i*3,1-i*.8);ctx.rotate(.12+push*.4+i*.14);
       ctx.beginPath();ctx.roundRect(-1.6,0,3.2,6+i,1.6);
       ctx.lineWidth=2.6;ctx.strokeStyle=navy;ctx.stroke();
       ctx.lineWidth=1.3;ctx.strokeStyle=[gold,paper,orange][i];ctx.stroke();
       ctx.restore();
     }
-    const handX=-9-11*wave+gesture*3,handY=-1-20*wave;
-    limb([[-10,-11],[-16,-6-wave*4],[handX,handY]],skin,3.5);
-    limb([[-10,-12],[-13,-9]],shirt,5);
-    disc(ctx,handX,handY,2.5,skin);
-
+  }
+  function helmet() {
     // Open profile beneath a vented orange climbing helmet.
-    ctx.translate(-8,-23+kick);
-    ctx.rotate(.1+kick*.22-gesture*.08);
     disc(ctx,-1,0,7.8,navy);
     disc(ctx,-2,1,6.5,hair);
     disc(ctx,-6,4,2.8,hair);
@@ -1776,11 +1812,165 @@ function abseil() {
     for(const x of [-4,0]) path(ctx,[[x,-3.5],[x+1,-5]],navy,1.4);
   }
 
-  let frame,timer,active;
+  function drawRope(points) {
+    path(ctx,points,orange,2.8);
+    ctx.setLineDash([2,6]);path(ctx,points,gold,1.3);ctx.setLineDash([]);
+  }
+  // The left side of the carabiner pivots inwards as the rope passes.
+  function quickdraw(x,y,scale,age) {
+    const open=ease((age-.38)/.17)-ease((age-.65)/.08);
+    const snap=clamp((age-.73)/.33);
+    ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+    disc(ctx,0,0,4.5,navy);disc(ctx,0,0,2.5,age>=.73?orange:paper);
+    const size=1+.23*Math.sin(clamp(age/.94)*Math.PI);
+    ctx.scale(size,size);
+    const bow=[[-5,-4],[-3,-7],[2,-7],[5,-4],[5,4],[3,7],[-2,7],[-5,4]];
+    limb(bow,age>=.73?gold:paper,2.3);
+    limb([[-5,4],[-5+7*open,-4+3*open]],orange,2);
+    if(snap>0 && snap<1) {
+      ctx.globalAlpha*=1-snap;
+      for(let i=-2;i<=2;i++) {
+        const a=i*.41-.15,dx=Math.sin(a),dy=i<0?-Math.cos(a):Math.cos(a),r=9+4*snap;
+        path(ctx,[[dx*r,dy*r],[dx*(r+4),dy*(r+4)]],i%2?gold:orange,2);
+      }
+    }
+    ctx.restore();
+  }
+  // The top of the date is the floor. Keep the leading palm planted on
+  // its first letter until the knee is over the lip, then stand and walk.
+  function topOut(time,x,y,scale,date,dash,stacked) {
+    const floor=date.top+date.height*.22;
+    const edge=date.left+3,seat=dash.left+dash.width/2;
+    const pull=ease(time/.62),stand=ease((time-.56)/.52);
+    const walk=clamp((time-1.08)/1.32);
+    const sit=ease((time-2.4)/.66),rest=Math.max(0,time-3.06);
+    // Leave clearance under the CV link on stacked layouts.
+    const walkingScale=Math.min(scale,stacked?.69:1.35);
+    const steps=Math.max(2,Math.round((seat-edge)/(32*walkingScale)));
+    scale=mix(mix(scale,walkingScale,ease(time/.75)),Math.min(scale,stacked?1.03:1.3),sit);
+    const phase=walk*steps*tau;
+    const stride=(seat-edge-6*scale)/(steps*4*scale);
+    const hipX=mix(mix(x-7*scale,edge,pull),edge+6*scale,stand)+(seat-edge-6*scale)*walk;
+    const height=mix(mix((floor-y)/scale-20,7,pull),21,stand)
+      +1.3*Math.sin(phase)**2-17*sit-(dash.top+dash.height*.5-floor)/scale*sit;
+    const pitch=.83*Math.sin(pull*Math.PI/2)*(1-stand)-.18*sit;
+    ctx.save();ctx.translate(hipX,floor-height*scale);ctx.scale(scale,scale);
+    const lip=(edge-hipX)/scale;
+    const shoulder=[13*Math.sin(pitch),-13*Math.cos(pitch)];
+    for(const side of [-1,1]) {
+      const lead=side===1;
+      const cycle=phase+(lead?0:Math.PI);
+      const swing=Math.sin(cycle),lift=Math.max(0,swing);
+      const stepX=-stride*Math.cos(cycle);
+      const dangle=Math.sin(rest*3.3+side*1.4);
+      const knee=[mix(mix(8,lead?lip+6:0,pull),stepX*.5+2+lift*5,stand),
+        mix(mix(4,lead?height-2:10,pull),10-lift*4,stand)];
+      const foot=[mix(mix(11,lead?lip+3:-6,pull),stepX,stand),
+        mix(mix(lead?10:22,lead?height:height+12,pull),height-lift*6,stand)];
+      knee[0]=mix(knee[0],side*3+1,sit);knee[1]=mix(knee[1],6+side,sit);
+      foot[0]=mix(foot[0],side*3+dangle*1.7,sit);
+      foot[1]=mix(foot[1],15+side,sit);
+      limb([[0,0],knee,foot],lead?'#496072':'#30475b',4.5);
+      limb([foot,[foot[0]+4,foot[1]-1]],gold,3);
+      path(ctx,[[foot[0]-1,foot[1]+1],[foot[0]+5,foot[1]]],navy,1.5);
+    }
+    function arm(side) {
+      const reach=ease(time/.46);
+      const px=mix(8,lip+(side===1?1:6),reach);
+      const py=mix(-20,height,reach);
+      const swing=side*Math.cos(phase)*7;
+      const hand=[mix(mix(px,swing+2,stand),side===1?-8:7,sit),
+        mix(mix(py,1,stand),side===1?2:-2,sit)];
+      const elbow=[(hand[0]+shoulder[0])/2-4,(hand[1]+shoulder[1])/2+2];
+      limb([shoulder,elbow,hand],skin,3.5);
+      limb([shoulder,[mix(shoulder[0],elbow[0],.6),mix(shoulder[1],elbow[1],.6)]],shirt,5);
+      disc(ctx,...hand,2.4,skin);
+    }
+    arm(-1);
+    ctx.save();ctx.rotate(pitch);
+    limb([[0,-18],[0,-12]],skin,4);
+    limb([[0,-12],[0,-2]],shirt,10);
+    path(ctx,[[-4,-14],[3,-7],[4,-3]],paper,1.5);
+    harness(Math.sin(phase)*.5);
+    ctx.restore();
+    arm(1);
+    ctx.translate(shoulder[0]+2,shoulder[1]-10);
+    ctx.rotate(-.25*(1-pull)+.22*pitch+.12*sit*Math.sin(rest*2));
+    helmet();
+    ctx.restore();
+  }
+  // At rest the canvas lives on the dash itself. Its hit target and artwork
+  // then follow the text through scrolling, font changes and reflow.
+  const dash=$('.summit',timeline),seat=document.createElement('button');
+  seat.type='button';
+  seat.setAttribute('aria-label','Dismiss the climber');
+  seat.onclick=stop;
+  let frame,active,seatedAt;
+  function sit(now) {
+    const still=!!$('.still');
+    const t=still?0:(now-seatedAt)/1000;
+    ctx.clearRect(-20,-40,40,60);
+    ctx.save();
+    ctx.translate(0,-4);
+    for(const side of [-1,1]) {
+      const swing=side*Math.sin(t*2.25);
+      const knee=side*4,foot=knee+1.6*swing,sole=14+2.1*swing;
+      limb([[side*3,0],[knee,6],[foot,sole]],'#496072',4.6);
+      limb([[foot,sole],[foot+side*2.5,sole-.4]],gold,3.4);
+      path(ctx,[[foot-side,sole+1.6],[foot+side*3.6,sole+1]],navy,1.4);
+      limb([[side*4,-12],[side*8,-6],[side*10,2]],skin,3.5);
+      limb([[side*4,-12],[side*6.5,-8]],shirt,5);
+      disc(ctx,side*10,2,2.4,skin);
+    }
+    limb([[0,-18],[0,-12]],skin,4);
+    limb([[0,-12],[0,-2]],shirt,11);
+    path(ctx,[[-4,-14],[3,-7],[4,-3]],paper,1.5);
+    limb([[-5,-1],[5,-1]],navy,2);
+    disc(ctx,0,-1,2,gold);
+    // Open face, chin strap and the same vented helmet as on the climb.
+    ctx.translate(0,-23);ctx.rotate(.045*Math.sin(t*1.3));
+    disc(ctx,0,0,9,navy);disc(ctx,0,0,8.2,hair);
+    for(const side of [-1,1]) disc(ctx,side*7.4,2,2,skin);
+    disc(ctx,0,1,7.2,skin);
+    for(const side of [-1,1]) {
+      path(ctx,[[side*7,0],[side*6,5],[side*2,8]],navy,1.1);
+      const eye=side*3;
+      if(t%4.7>4.55) path(ctx,[[eye-1,1],[eye+1,1]],navy,1);
+      else disc(ctx,eye,1,1.15,navy);
+    }
+    path(ctx,[[-2.4,4],[0,5.3],[2.4,4]],hair,1.15);
+    ctx.beginPath();ctx.arc(0,-1.5,9.3,Math.PI,tau);ctx.closePath();
+    ctx.fillStyle=orange;ctx.fill();ctx.strokeStyle=navy;ctx.lineWidth=1.5;ctx.stroke();
+    limb([[-9,-1.5],[9,-1.5]],orange,1.5);
+    for(const side of [-1,1]) path(ctx,[[side*3,-5],[side*4,-7]],navy,1.5);
+    ctx.restore();
+    if(!still) frame=requestAnimationFrame(sit);
+  }
+  const visibility=new IntersectionObserver(([entry])=>{
+    if(!seat.isConnected) return;
+    cancelAnimationFrame(frame);
+    if(entry.isIntersecting) sit(performance.now());
+  });
+  function settle() {
+    stop();
+    canvas.removeAttribute('style');
+    canvas.classList.remove('ascent');
+    canvas.width=160;canvas.height=240;
+    ctx.setTransform(4,0,0,4,80,160);
+    ctx.lineCap='round';ctx.lineJoin='round';
+    seat.append(canvas);dash.append(seat);
+    seatedAt=performance.now();
+    sit(seatedAt);
+    visibility.observe(seat);
+  }
+  let travelling=false;
   function stop() {
-    cancelAnimationFrame(frame);clearTimeout(timer);
+    travelling=false;
+    cancelAnimationFrame(frame);
+    visibility.disconnect();
+    seat.remove();
     canvas.remove();
-    section.classList.remove('descending');
+    section.classList.remove('climbing');
     active?.classList.remove('belay');
     active=null;
   }
@@ -1790,103 +1980,195 @@ function abseil() {
     active=row;
     row.classList.add('belay');
   }
-  document.addEventListener('visibilitychange',stop);
-  $('#milestones').addEventListener('change',stop);
+  function interrupt() { if(travelling) stop(); }
+  document.addEventListener('visibilitychange',interrupt);
+  $('#milestones').addEventListener('change',interrupt);
   for(const event of ['wheel','pointerdown','keydown']) {
-    window.addEventListener(event,()=>{if(canvas.isConnected) stop();},{passive:true});
+    window.addEventListener(event,interrupt,{passive:true});
   }
   return button=>{
     stop();
+    travelling=true;
+    canvas.className='ascent';
     const still=!!$('.still'),rows=all('article:not([hidden])',timeline);
     const width=document.documentElement.clientWidth,header=$('header').offsetHeight;
     const dot=button.getBoundingClientRect(),line=timeline.getBoundingClientRect();
     const startScroll=scrollY,sx=dot.left+dot.width*.63,sy=dot.top+dot.height*.77;
     const x=line.left+.5,stacked=sx>x;
-    const scale=Math.min(1.2,(x-2)/27,parseFloat(getComputedStyle(timeline).paddingLeft)/27);
-    const swing=Math.max(0,Math.min(40,x-28*scale,stacked?14:x-sx-44));
+    const scale=Math.min(1.55,(x-1)/22,parseFloat(getComputedStyle(timeline).paddingLeft)/14);
     // Use layout offsets so the entrance animation can't move a rope anchor.
     const pin=$('.beacon',timeline);
-    const offset=pin.offsetTop+pin.offsetHeight/2;
+    const offset=parseFloat(getComputedStyle(pin).top)+pin.offsetHeight/2;
+    const date=$('small',rows[0]);
     const stops=rows.map(row=>line.top+startScroll+row.offsetTop-rows[0].offsetTop+offset);
     const last=stops.length-1;
     const left=Math.max(0,Math.floor(Math.min(x-86,sx-18)));
-    const w=Math.ceil(Math.max(x+36,sx+18)-left),h=Math.max(innerHeight,screen.height);
+    const w=Math.ceil(Math.max(date.getBoundingClientRect().right+20,sx+18)-left),h=Math.max(innerHeight,screen.height);
     const dpr=Math.min(2,devicePixelRatio);
     canvas.width=Math.ceil(w*dpr);canvas.height=Math.ceil(h*dpr);
     Object.assign(canvas.style,{left:`${left}px`,width:`${w}px`,height:`${h}px`});
     ctx.setTransform(dpr,0,0,dpr,-left*dpr,0);
     ctx.lineCap='round';ctx.lineJoin='round';
     section.append(canvas);
-    if(!still) section.classList.add('descending');
+    if(!still) section.classList.add('climbing');
 
-    // Work in document coordinates, following only as far as the next stop
-    // needs. A repeated visit from the sticky heading starts at the nearest pin.
-    const focus=header+(innerHeight-header)*.38;
-    const first=Math.min(last,stops.filter(y=>y<startScroll+header+24).length);
-    const launch=stacked?1.05:.75;
-    const pause=rows.length>4?.42:.64;
-    const arrivals=[launch];
-    for(let i=first+1;i<=last;i++) {
-      arrivals.push(arrivals.at(-1)+pause+.63+(stops[i]-stops[i-1])/600);
+    // Build one alternating sequence of holds from Elanco to the Met Office.
+    // The closest hold to each date doubles as a rest and clipping point.
+    const distance=stops[last]-stops[0];
+    const count=Math.max(1,Math.round(distance/(13*scale)));
+    const stride=distance/count/scale;
+    const stations=stops.map(y=>Math.round((stops[last]-y)/(stride*scale)));
+    const focus=header+(innerHeight-header)*.49;
+    const summit=Math.max(0,line.top+startScroll-header-Math.max(header,scale*62));
+    const base=Math.max(summit,stops[last]-focus);
+    const entry=stacked?1.05:.75;
+    const descent=[entry];
+    for(let j=1;j<=last;j++) {
+      descent.push(descent.at(-1)+.35+.64+(stops[j]-stops[j-1])/600);
     }
-    const finish=arrivals.at(-1),start=performance.now();
+    const launch=descent.at(-1)+.66;
+    const steps=[];
+    let finish=launch;
+    for(let n=0;n<=count;n++) {
+      const station=stations.indexOf(n);
+      const wait=station<0?0:1.18;
+      const duration=(.27+.035*Math.cos(n*1.7))*Math.max(.78,Math.min(1,Math.sqrt(46/count)));
+      steps.push({at:finish,wait,duration,station});
+      if(n<count) finish+=wait+duration;
+    }
+    const start=performance.now();
     let expectedScroll=startScroll;
-    function draw(now) {
-      const t=still?launch:Math.max(0,(now-start)/1000);
-      if(t>finish+1.45 || width!==document.documentElement.clientWidth ||
-         Math.abs(scrollY-expectedScroll)>2 || $('dialog[open]')) return stop();
-      const index=arrivals.findLastIndex(a=>a<=t);
-      const i=first+Math.max(0,index),next=Math.min(i+1,last);
-      const elapsed=t-arrivals[Math.max(0,index)];
-      const drop=index<0 || i===last?0:clamp((elapsed-pause)/(arrivals[index+1]-arrivals[index]-pause));
-      const kick=Math.sin(drop*Math.PI),land=clamp(elapsed/.38);
-      const bounce=7*Math.sin(land*tau)*(1-land);
-      const y=mix(stops[i],stops[next],ease(drop))+bounce;
-      const u=clamp(t/launch),fly=ease(u);
-      const fade=1-ease((t-finish-1.05)/.4);
-      if(!still) {
-        const camera=mix(stops[i],stops[next],ease(drop))-focus;
-        const goal=Math.max(Math.min(startScroll,stops[first]-header-32),camera);
-        window.scrollTo({top:mix(startScroll,goal,fly),behavior:'instant'});
-        expectedScroll=scrollY;
-      }
-      if(index>=0) highlight(rows[i]);
-      ctx.clearRect(left,0,w,h);
-      ctx.save();
-      ctx.globalAlpha=fade;
-      const cy=y-scrollY;
+    function descend(t) {
+      const i=Math.max(0,descent.findLastIndex(a=>a<=t)),next=Math.min(last,i+1);
+      const elapsed=t-descent[i],land=clamp(elapsed/.35);
+      const drop=i===last?0:clamp((elapsed-.35)/(descent[next]-descent[i]-.35));
+      const kick=Math.sin(drop*Math.PI),u=clamp(t/entry);
+      const y=mix(stops[i],stops[next],ease(drop));
+      const camera=mix(summit,base,(y-stops[0])/distance);
+      window.scrollTo({top:mix(startScroll,camera,ease(u)),behavior:'instant'});
+      expectedScroll=scrollY;
+      if(t>=entry) highlight(rows[i]);
+      const turn=ease((t-launch+.4)/.4);
+      const size=mix(Math.min(1.2,scale),scale,turn);
+      const swing=Math.max(0,Math.min(40,x-28*size,stacked?14:x-sx-44));
       const grip=x-swing*kick;
-      if(index>=0) {
-        const rope=[[x,stops[first]-scrollY],[x,stops[i]-scrollY],[grip,cy+19*scale],
-          [x,Math.max(cy+20*scale,stops[next]-scrollY)]];
-        path(ctx,rope,orange,2.5);
-        ctx.setLineDash([2,6]);path(ctx,rope,gold,1.3);ctx.setLineDash([]);
-        for(let j=first;j<=i;j++) {
-          const py=stops[j]-scrollY;
-          if(py<0) continue;
-          disc(ctx,x,py,6,navy);disc(ctx,x,py,4,orange);disc(ctx,x,py,1.8,paper);
+      const cy=y-scrollY+7*Math.sin(land*tau)*(1-land);
+      const px=mix(sx,grip,stacked?ease(u*2):ease(u));
+      const py=mix(sy,cy,stacked?ease((u-.5)*2):ease(u))-Math.sin(u*Math.PI)*32;
+      if(u===1) {
+        drawRope([[x,mix(stops[0],stops[i],turn)-scrollY],[x,stops[i]-scrollY],[grip,cy+19*size],
+          [x,Math.max(cy+(20+26*turn)*size,stops[next]-scrollY)]]);
+        ctx.save();ctx.globalAlpha=1-turn;
+        for(let j=0;j<=i;j++) {
+          const pinY=stops[j]-scrollY;
+          disc(ctx,x,pinY,6,navy);disc(ctx,x,pinY,4,orange);disc(ctx,x,pinY,1.8,paper);
         }
-        if(land<1 && !still) {
-          ctx.globalAlpha=1-land;
-          ctx.beginPath();ctx.arc(x,stops[i]-scrollY,7+land*14,0,tau);
-          ctx.strokeStyle=orange;ctx.lineWidth=2;ctx.stroke();
-        }
+        ctx.restore();
       }
-      ctx.restore();
-      // On phones take the dot across the heading first, then down the
-      // empty left margin, avoiding the milestone switch and CV link.
-      const px=mix(sx,grip,stacked?ease(u*2):fly);
-      const py=mix(sy,cy,stacked?ease((u-.5)*2):fly)-Math.sin(u*Math.PI)*32;
       const unfold=ease((u-.57)/.43);
       if(unfold<1) disc(ctx,px,py,5+unfold*4,orange);
       if(unfold>0) {
-        ctx.save();ctx.translate(px,py);ctx.scale(scale*unfold*fade,scale*unfold*fade);
-        ctx.translate(-5,20);ctx.rotate(-kick*.23);
-        climber(t,kick,i===last?ease(elapsed*4):0);
+        ctx.save();ctx.translate(px,py);ctx.scale(size*unfold,size*unfold);
+        ctx.translate(-5-3*turn,20);ctx.rotate(-kick*.23+.33*turn);
+        rappel(kick);
         ctx.restore();
       }
-      if(still) timer=setTimeout(stop,1800);
-      else frame=requestAnimationFrame(draw);
+    }
+    function draw(now) {
+      const t=still?finish+5:Math.max(0,(now-start)/1000);
+      if(width!==document.documentElement.clientWidth ||
+         Math.abs(scrollY-expectedScroll)>2 || $('dialog[open]')) return stop();
+      ctx.clearRect(left,0,w,h);
+      if(t<launch) {
+        descend(t);
+        frame=requestAnimationFrame(draw);
+        return;
+      }
+      const n=Math.max(0,steps.findLastIndex(step=>step.at<=t));
+      const {at,wait,duration,station}=steps[n];
+      const p=n===count?0:clamp((t-at-wait)/duration);
+      const push=Math.sin(p*Math.PI);
+      const rise=stride*(.35*p+.65*ease((p-.16)/.84));
+      const age=t-at;
+      const clip=station>=0 && age<wait;
+      const grab=clip?ease(age/.24)-ease((age-.7)/.4):0;
+      const lean=-7-1.8*Math.cos((n+p)*Math.PI)-1.5*push-grab*Math.min(8,x/scale-17);
+      const y=stops[last]-(n*stride+rise)*scale;
+      const topTime=t-finish-1.18;
+      const fade=1-ease((topTime-.12)/.8);
+      if(!still) {
+        // Track the route, not individual hip movements, to avoid camera bob.
+        const camera=mix(base,summit,(n+p)/count);
+        window.scrollTo({top:camera,behavior:'instant'});
+        expectedScroll=scrollY;
+      }
+      if(station>=0) highlight(rows[station]);
+      ctx.save();
+      ctx.globalAlpha=fade;
+      const cy=y-scrollY;
+      const belt=[lean+4,18];
+      const liftRope=ease((age-.24)/.4);
+      const targetY=clip?(stops[station]-y)/scale:0;
+      const loopX=mix(belt[0],0,liftRope),loopY=mix(belt[1],targetY,liftRope)-4*Math.sin(liftRope*Math.PI);
+      const rope=[[x,stops[last]-scrollY+46*scale]];
+      for(let j=last;j>=0;j--) {
+        if(t>=steps[stations[j]].at+.64) rope.push([x,stops[j]-scrollY]);
+      }
+      if(clip && age<.64) rope.push([x+loopX*scale,cy+loopY*scale]);
+      if(topTime<0) rope.push([x+belt[0]*scale,cy+belt[1]*scale]);
+      drawRope(rope);
+      // Each ledge is used first by a hand, then by a foot three moves later.
+      for(let k=Math.max(0,n-3);k<=n+9;k++) {
+        const dy=(k-n)*stride-rise;
+        ctx.save();
+        ctx.globalAlpha*=ease((t-launch+.25)*3)*ease((dy+32)/26)*ease((106-dy)/45);
+        ctx.translate(x+(k%2?9:4)*scale,cy+(43-dy)*scale);
+        ctx.scale(scale,scale);
+        polygon(ctx,[[-4,1],[2,0],[4,2],[1,5],[-3,4]],'#677989');
+        path(ctx,[[-4,1],[1,0],[3,1]],gold,1.6);
+        ctx.restore();
+      }
+      for(let j=last;j>=0;j--) {
+        const py=stops[j]-scrollY;
+        if(py<0 || stations[j]>n) continue;
+        quickdraw(x,py,scale,t-steps[stations[j]].at);
+      }
+      ctx.restore();
+      if(topTime>=0) {
+        if(topTime>=3.06) return settle();
+        topOut(topTime,x,cy,scale,date.getBoundingClientRect(),dash.getBoundingClientRect(),stacked);
+        frame=requestAnimationFrame(draw);
+        return;
+      }
+      // Keep the supporting hand and opposite foot fixed in world space
+      // while the free pair lifts clear and reaches two holds higher.
+      const contacts=[0,1].map(side=>{
+        const moving=side===n%2;
+        const reach=moving?ease(p/.9):.5;
+        const lift=moving?.5:ease((p-.14)/.84);
+        const holdX=side?4:9;
+        return {
+          hand:[holdX+(moving?3*Math.sin(reach*Math.PI):0),23+rise-stride*(3+2*reach)],
+          foot:[holdX-(moving?0:5*Math.sin(lift*Math.PI)),23+rise-2*stride*lift]
+        };
+      });
+      if(clip) {
+        const hand=contacts[1].hand;
+        contacts[0].hand[1]=mix(contacts[0].hand[1],-30,grab);
+        hand[0]=mix(hand[0],loopX,grab);
+        hand[1]=mix(hand[1],loopY-20,grab);
+      }
+      ctx.save();ctx.translate(x,cy);ctx.scale(scale*fade,scale*fade);
+      ctx.translate(0,20);
+      climber(contacts,lean,push);
+      ctx.restore();
+      if(clip && age>.24) {
+        ctx.save();
+        ctx.globalAlpha=1-ease((age-.92)/.26);
+        drawRope([rope.at(-1),[x+loopX*scale,cy+loopY*scale]]);
+        ctx.restore();
+      }
+      frame=requestAnimationFrame(draw);
     }
     draw(start);
   };
@@ -1948,12 +2230,12 @@ function punctuation(chord) {
       tag.title=kind;
     }
   }
-  const drive=projectDrive(), descend=abseil();
+  const drive=projectDrive(), climb=ascent();
   const actions=[
     ['.logo','Launch a miniature solar system','orbit'],
     ['#name','Play all 12 notes together','chord'],
     ['#work','Race from IBM SHUmachers to Sheffield Collisions','projects'],
-    ['#experience','Abseil down the experience timeline','timeline'],
+    ['#experience','Climb the experience timeline','timeline'],
     ['#about','Connect the skills','skills'],
     ['#credentials','Draw a constellation','stars'],
     ['#contact','Launch a paper plane','plane'],
@@ -1991,7 +2273,7 @@ function punctuation(chord) {
       clear();
       if(effect==='chord') return chord(button);
       if(effect==='projects') return drive(button);
-      if(effect==='timeline') return descend(button);
+      if(effect==='timeline') return climb(button);
       play(button,effect);
     };
   }
