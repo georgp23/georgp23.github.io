@@ -90,6 +90,26 @@ h1 :is(span,.dot) { margin-left: .015em; }
 .piano:hover,.piano[aria-pressed=true] { color: var(--orange); background: #ff681518; }
 .piano svg { width: 19px; height: 19px; }
 #name { touch-action: pan-y; }
+#name .dot { cursor: grab; touch-action: none; user-select: none; transform-origin: 71% 77.3%; }
+/* Optical centre of the full stop with the heading's tight letter spacing. */
+#name .dot::before, #name .dot::after { left: 71%; top: 77.3%; }
+#name .dot.hinting::before { content: ""; position: absolute; translate: -50% -50%; width: max(14px,.16em); aspect-ratio: 1; border-radius: 50%; border: 1px solid currentColor; pointer-events: none; animation: piano-ripple 1.6s ease-out 3; }
+@keyframes piano-ripple {
+  0% { scale: .8; opacity: 0; }
+  30% { opacity: .5; }
+  100% { scale: 2.6; opacity: 0; }
+}
+:root.still #name .dot.hinting::before { animation: none; opacity: 0; }
+#name .dot.bending { z-index: 3; scale: 1; pointer-events: none; }
+#name .dot.bending::after { pointer-events: auto; border: 1px solid #ff702a70; }
+#name .dot:active { cursor: grabbing; scale: 1; }
+#name .dot.bending::before { content: ""; position: absolute; height: 2px; width: var(--stretch); background: linear-gradient(90deg,var(--orange),#ff632a40); transform-origin: left; rotate: var(--angle); pointer-events: none; }
+.pitch-name { position: absolute; translate: 0 -50%; white-space: nowrap; font: 500 .86rem/1.3 var(--mono); color: var(--ink); pointer-events: none; z-index: 2; }
+.pitch-name span { color: #b63c14; font-size: .78em; margin-left: .55em; }
+.night .pitch-name span { color: #ff9769; }
+.pitch-name::after { content: attr(data-effect); position: absolute; left: 0; top: 100%; font-size: .75em; }
+.pitch-name span:empty { display: none; }
+@media (max-width: 680px) { .pitch-name { font-size: .75rem; } }
 #name i { cursor: pointer; position: relative; }
 #name i[aria-pressed=true] { color: var(--orange); }
 .note-waves { position: fixed; left: 0; width: 100%; height: 180px; pointer-events: none; z-index: 20; }

@@ -355,6 +355,139 @@ function weather(controls) {
   return refresh;
 }
 
+const AudioEngine=window.AudioContext || window.webkitAudioContext;
+let soundContext,space,spaceAmount=0;
+function instrumentAudio() {
+  if(!soundContext) {
+    soundContext=new AudioEngine();
+    const master=soundContext.createDynamicsCompressor();
+    master.threshold.value=-14;
+    master.ratio.value=5;
+    master.attack.value=.003;
+    master.connect(soundContext.destination);
+    space=instrumentEffects(soundContext,master);
+  }
+  return soundContext;
+}
+
+// Composite only the small patch under the pointer. Sample the printed layers,
+// not passing rain, the cursor, or the previous hit's firework.
+function landscapeSampler(scene) {
+  const size=13,half=size>>1;
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=size;
+  const pen=bitmap(tile),sky=$('.sky',scene);
+  function layer(canvas,x,y) {
+    const rect=canvas.getBoundingClientRect();
+    if(!rect.width || !rect.height) return;
+    const sx=canvas.width/rect.width,sy=canvas.height/rect.height;
+    pen.save();
+    const style=getComputedStyle(canvas);
+    pen.filter=style.filter;
+    pen.globalAlpha*=Number(style.opacity);
+    pen.globalCompositeOperation=style.mixBlendMode==='screen'?'screen':'source-over';
+    pen.drawImage(canvas,(x-rect.left-half)*sx,(y-rect.top-half)*sy,size*sx,size*sy,0,0,size,size);
+    pen.restore();
+  }
+  function fill(colour) {
+    pen.fillStyle=colour;
+    pen.fillRect(0,0,size,size);
+  }
+  return (x,y)=>{
+    const box=scene.getBoundingClientRect();
+    const u=(x-box.left)/box.width,v=(y-box.top)/box.height;
+    fill(getComputedStyle(document.documentElement).getPropertyValue('--paper').trim());
+    const opacity=Number(getComputedStyle(sky).opacity);
+    if(opacity) {
+      // Match the night sky's gradient, twilight glow and responsive mask.
+      const fade=document.body.classList.contains('immersed')?1:innerWidth<=680?v/.26:(u-.26)/.39;
+      pen.globalAlpha=opacity*Math.max(0,Math.min(1,fade));
+      const gradient=pen.createLinearGradient(0,half-v*box.height,0,half+(1-v)*box.height);
+      gradient.addColorStop(0,'#070e26');
+      gradient.addColorStop(.44,'#10385c');
+      gradient.addColorStop(.78,'#ec7951');
+      fill(gradient);
+      pen.save();
+      pen.globalAlpha*=Math.max(0,1-Math.hypot((u-.66)/.66,(v-.73)/.73)/(.53*Math.SQRT2));
+      fill('#864473');
+      pen.restore();
+      layer($('#stars'),x,y);
+      layer($('#lights'),x,y);
+      pen.globalAlpha=1;
+    }
+    layer($('#terrain'),x,y);
+    layer($('#forest'),x,y);
+    pen.globalAlpha=Number(getComputedStyle(scene,'::after').opacity)*Math.max(0,(u-.31)/.69);
+    fill('#415672');
+    pen.globalAlpha=1;
+    const pixels=pen.getImageData(0,0,size,size).data;
+    let r=0,g=0,b=0;
+    for(let i=0;i<pixels.length;i+=4) {
+      r+=pixels[i];g+=pixels[i+1];b+=pixels[i+2];
+    }
+    return [r,g,b].map(channel=>channel/(255*size*size));
+  };
+}
+
+function landscapeDrums(scene) {
+  const sample=landscapeSampler(scene);
+  let bus,noise;
+  return (x,y)=>{
+    if(!AudioEngine) return;
+    const audio=instrumentAudio();
+    if(audio.state!=='running') audio.resume().catch(()=>{});
+    if(spaceAmount) space.apply(spaceAmount);
+    if(!bus) {
+      bus=audio.createDynamicsCompressor();
+      bus.threshold.value=-12;
+      bus.attack.value=.002;
+      bus.connect(space.input);
+      // Reuse the same noise attack so identical colours have identical hits.
+      noise=audio.createBuffer(1,Math.ceil(audio.sampleRate*.45),audio.sampleRate);
+      const data=noise.getChannelData(0),rnd=randomSource(713);
+      for(let i=0;i<data.length;i++) data[i]=rnd()*2-1;
+    }
+    const [r,g,b]=sample(x,y);
+    const light=.213*r+.715*g+.072*b;
+    // Crossfade drum components rather than quantising the seasonal palettes.
+    const warm=Math.tanh(6*Math.max(0,r-b));
+    const green=Math.tanh(10*Math.max(0,g-(r+b)/2));
+    const cool=Math.tanh(5*Math.max(0,b-r));
+    const hat=light**4,low=(1-light)**2,mid=4*light*(1-light);
+    const start=audio.currentTime+.003;
+    function strike(source,level,decay,filter=null) {
+      const env=audio.createGain();
+      env.gain.setValueAtTime(0,start);
+      env.gain.linearRampToValueAtTime(level,start+.0015);
+      env.gain.exponentialRampToValueAtTime(.00001,start+decay);
+      if(filter) source.connect(filter).connect(env);
+      else source.connect(env);
+      env.connect(bus);
+      source.start(start);
+      source.stop(start+decay);
+    }
+    function skin(hz,sweep,level,decay) {
+      const tone=audio.createOscillator();
+      tone.frequency.setValueAtTime(hz*sweep,start);
+      tone.frequency.exponentialRampToValueAtTime(hz,start+.012+.048*low);
+      strike(tone,level,decay);
+    }
+    // Pitched kick/tom, a hollow wooden attack for ochres and a ringing
+    // second drumhead for greens. Blue brings out the snare wires.
+    const base=44+225*light**1.65+85*green+65*warm;
+    skin(base,1.22+2.8*low,.44*low+.21*mid,.17+.27*low);
+    skin(base*(1.56+.18*g),1.18,.15*green+.055*mid,.11+.28*green);
+    skin(390+590*r,1.08,.23*warm+.025*hat,.045+.085*warm);
+    skin(3150+3400*b,1.03,.045*hat,.055+.07*hat);
+    const hiss=audio.createBufferSource(),band=audio.createBiquadFilter();
+    hiss.buffer=noise;
+    band.type='bandpass';
+    band.frequency.value=650+7400*light**2+950*cool;
+    band.Q.value=.65+1.8*warm+.5*green;
+    strike(hiss,(.035+.21*hat+mid*(.12+.23*cool))*(1-.65*warm),.08+.17*mid+.095*hat,band);
+  };
+}
+
 function landscape() {
   const canvas = $('#terrain'), panel = $('#settings'), toggle = $('.scene-toggle');
   const controls = panel.elements;
@@ -451,8 +584,11 @@ function landscape() {
     scene.style.setProperty('--dx','0px');
     scene.style.setProperty('--dy','0px');
   };
+  const drum=landscapeDrums(scene);
   scene.addEventListener('click', e => {
-    if (e.target.closest('button') || !controls.motion.checked) return;
+    if (e.target.closest('button')) return;
+    drum(e.clientX,e.clientY);
+    if(!controls.motion.checked) return;
     const box=scene.getBoundingClientRect();
     signal(e.clientX-box.left,e.clientY-box.top);
   });
@@ -1222,29 +1358,94 @@ function experience() {
   });
 }
 
+function instrumentEffects(audio,master) {
+  const input=audio.createGain(),volume=audio.createGain();
+  input.connect(volume).connect(master);
+  let room,echo,feedback;
+  function spaces() {
+    // Stereo impulse with a short early reflection and a long diffuse tail.
+    const reverb=audio.createConvolver(),delay=audio.createDelay();
+    const buffer=audio.createBuffer(2,Math.floor(audio.sampleRate*2.8),audio.sampleRate);
+    const random=randomSource(87);
+    for(let i=0;i<2;i++) {
+      const data=buffer.getChannelData(i);
+      for(let j=0;j<data.length;j++) data[j]=(random()*2-1)*(1-j/data.length)**3;
+      data[Math.floor(audio.sampleRate*(.04+i*.009))]+=12;
+    }
+    reverb.buffer=buffer;
+    delay.delayTime.value=.32;
+    room=audio.createGain();echo=audio.createGain();feedback=audio.createGain();
+    room.gain.value=echo.gain.value=feedback.gain.value=0;
+    input.connect(reverb).connect(room).connect(master);
+    input.connect(delay).connect(echo).connect(master);
+    delay.connect(feedback).connect(delay);
+  }
+  function apply(amount) {
+    if(amount && !room) spaces();
+    const set=(param,value)=>param.setTargetAtTime(value,audio.currentTime,.02);
+    const left=Math.max(0,-amount),right=Math.max(0,amount);
+    set(volume.gain,1-.45*Math.abs(amount));
+    if(room) {
+      set(room.gain,left*1.65);
+      set(echo.gain,right*.74);
+      set(feedback.gain,right*.56);
+    }
+  }
+  return {input,apply};
+}
+
 function piano(title) {
   const toggle=$('.piano'), keys=all('i',title),hero=title.closest('.hero');
-  const notes=['C3','E3','G3','A3','C4','D4','E4','G4','A4','C5','D5','E5'];
-  const frequencies=[48,52,55,57,60,62,64,67,69,72,74,76].map(midi=>440*2**((midi-69)/12));
+  const midi=[48,52,55,57,60,62,64,67,69,72,74,76];
+  const pitch=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+  const noteName=n=>pitch[n%12]+(Math.floor(n/12)-1);
+  const notes=midi.map(noteName);
+  const frequencies=midi.map(n=>440*2**((n-69)/12));
   const chart=document.createElement('canvas'),ctx=chart.getContext('2d');
+  const ripple=document.createElement('canvas'),waves=ripple.getContext('2d');
+  const caption=document.createElement('div'),name=document.createTextNode(''),fine=document.createElement('span');
+  caption.className='pitch-name';
+  caption.append(name,fine);
   chart.className='note-waves';
   chart.setAttribute('aria-hidden','true');
-  const voices=new Map();
-  let frame;
-  const Audio=window.AudioContext || window.webkitAudioContext;
-  let audio,master,muted=false,previous;
-  const inks=['#ff612a','#ffb343','#42baca'];
-  toggle.hidden=!Audio;
-  function enable(hover=false) {
-    if(!Audio || muted) return;
-    if(!audio) {
-      audio=new Audio();
-      master=audio.createDynamicsCompressor();
-      master.threshold.value=-14;
-      master.ratio.value=5;
-      master.attack.value=.003;
-      master.connect(audio.destination);
+  ripple.className='note-waves';
+  ripple.setAttribute('aria-hidden','true');
+  // Latches and short attacks have independent lifetimes, even on the same key.
+  const voices=new Map(),accents=new Map();
+  let updateDotHint;
+  let frame,bend=0,drag,ignoreHoverUntil=0;
+  const shapes=new Map([
+    ['0,4,7',' major'],['0,3,7',' minor'],['0,2,7','sus2'],['0,5,7','sus4'],
+    ['0,4,7,9','6'],['0,3,7,10','m7'],['0,4,7,10','7'],['0,4,7,11','maj7'],
+    ['0,2,4,7','add9'],['0,2,3,7','m(add9)'],['0,2,4,7,9','6/9'],
+    ['0,2,3,7,10','m9'],['0,5,7,10','7sus4'],['0,2,7,10','9(no 3)']
+  ]);
+  function harmony() {
+    const shift=Math.round(bend/100);
+    const sounding=[...new Set([...voices.keys(),...accents.keys()])].map(i=>midi[i]+shift).sort((a,b)=>a-b);
+    if(sounding.length<=2) return sounding.map(noteName).join(' + ');
+    const classes=[...new Set(sounding.map(n=>n%12))],bass=classes[0];
+    if(classes.length===1) return `${pitch[bass]} octaves`;
+    // Test the bass first, then inversions. Never guess a missing chord tone.
+    for(const root of classes) {
+      const intervals=classes.map(n=>(n-root+12)%12).sort((a,b)=>a-b);
+      const suffix=shapes.get(intervals.join(','));
+      if(suffix) return pitch[root]+suffix+(root===bass?'':`/${pitch[bass]}`);
     }
+    return classes.map(n=>pitch[n]).join(' · ');
+  }
+  function describe() {
+    if(!voices.size && !accents.size) return;
+    const cents=Math.round(bend-100*Math.round(bend/100));
+    name.data=harmony();
+    fine.textContent=cents?`${cents>0?'+':'−'}${Math.abs(cents)}¢`:'';
+  }
+  let audio,muted=false,previous;
+  const inks=['#ff612a','#ffb343','#42baca'];
+  toggle.hidden=!AudioEngine;
+  function enable(hover=false) {
+    if(!AudioEngine || muted) return;
+    audio ??= instrumentAudio();
     if(audio.state!=='running') {
       if(hover && !navigator.userActivation?.hasBeenActive) return;
       audio.resume().catch(()=>{});
@@ -1266,19 +1467,42 @@ function piano(title) {
   function phase(i,voice,now,still) {
     const elapsed=still ? 0 : Math.max(0,voice.bus ? audio.currentTime-voice.start :
       (now-voice.created)/1000)/200;
-    return {cycles:tau*3.43/(343/frequencies[i]),offset:tau*frequencies[i]*elapsed};
+    const hz=frequencies[i]*2**(bend/1200);
+    // Integrate phase across bends instead of jumping to a new time origin.
+    voice.phase+=tau*hz*(elapsed-voice.elapsed);
+    voice.elapsed=elapsed;
+    return {cycles:tau*3.43/(343/hz),offset:voice.phase};
   }
-  function heldWave(width,now,still) {
+  function combinedWave(width,now,still) {
     const mobile=width<=680;
-    const left=mobile ? width*.06 : toggle.offsetLeft+toggle.offsetWidth+5;
+    const origin=mobile ? width*.06 : toggle.offsetLeft+toggle.offsetWidth+5;
+    // Reserve the same wavelength span for a single note and a named chord.
+    const tail=origin+caption.offsetWidth+10;
+    const left=Math.max(tail,origin+(mobile?115:138));
     const span=width-left-(mobile ? width*.06 : 0);
     const top=mobile ? toggle.parentElement.offsetTop/2 : toggle.offsetTop+toggle.offsetHeight/2;
+    caption.style.left=`${origin}px`;
+    caption.style.top=`${top}px`;
+    if(!chart.isConnected) return;
     chart.style.top=`${top-90}px`;
     const amplitude=mobile ? 16 : Math.min(44,top*.58);
     const tones=Array.from(voices,([i,voice])=>({
       ...phase(i,voice,now,still),
       gain:still ? 1 : Math.min(1,(now-voice.created)/160)
     }));
+    // Blend the short attack into the same trace. Fade its weight as well as
+    // its amplitude so a sustained chord returns smoothly to its own level.
+    let weight=voices.size;
+    if(!ripple.isConnected) {
+      for(const [i,voice] of accents) {
+        const age=now-voice.created;
+        const gain=still || voice.bending ? 1 : Math.min(1,age/55)*Math.max(0,1-age/1800)**2;
+        tones.push({...phase(i,voice,now,still),gain});
+        weight+=gain;
+      }
+    }
+    const scale=amplitude/Math.max(1,weight);
+    ctx.globalAlpha=voices.size?1:Math.min(1,weight*3);
     const ink=ctx.createLinearGradient(left,0,left+span,0);
     ink.addColorStop(0,'#ff612a');
     ink.addColorStop(.35,'#ff823e');
@@ -1287,48 +1511,61 @@ function piano(title) {
     ink.addColorStop(1,'#36b6c000');
     // Add signed displacements before drawing: peaks reinforce and opposite
     // phases cancel. The shared taper lets the line grow out of the icon.
-    const samples=Math.ceil(span/2);
+    const samples=Math.max(200,Math.ceil(span/2));
     ctx.beginPath();
+    ctx.moveTo(tail,90);
     for(let j=0;j<=samples;j++) {
       const u=j/samples;
       let sum=0;
       for(const tone of tones) sum+=tone.gain*Math.sin(tone.cycles*u-tone.offset);
       const taper=Math.sin(Math.PI*u)**.65;
-      ctx.lineTo(left+span*u,90+amplitude*taper*sum/tones.length);
+      ctx.lineTo(left+span*u,90+scale*taper*sum);
     }
     ctx.strokeStyle=ink;
     ctx.lineWidth=mobile?1.8:2.4;
     ctx.stroke();
   }
-  function plot() {
+  function prepare(layer,pen) {
     const width=innerWidth,scale=Math.min(devicePixelRatio,2);
-    if(chart.width!==Math.round(width*scale) || chart.height!==Math.round(180*scale)) {
-      chart.width=Math.round(width*scale);chart.height=Math.round(180*scale);
-      ctx.setTransform(scale,0,0,scale,0,0);
+    if(layer.width!==Math.round(width*scale) || layer.height!==Math.round(180*scale)) {
+      layer.width=Math.round(width*scale);layer.height=Math.round(180*scale);
+      pen.setTransform(scale,0,0,scale,0,0);
     }
-    const still=!!$('.still'),first=voices.values().next().value;
-    ctx.clearRect(0,0,width,180);
-    const now=performance.now();
-    if(!still) frame=requestAnimationFrame(plot);
-    if(first.held) return heldWave(width,now,still);
-    const origin=first.origin.getBoundingClientRect();
-    const cx=origin.left+origin.width*.63,cy=90;
-    chart.style.top=`${origin.top+origin.height*.77-cy}px`;
+    pen.clearRect(0,0,width,180);
+  }
+  function plot() {
+    const width=innerWidth,still=!!$('.still'),now=performance.now();
+    if(!still && (chart.isConnected || ripple.isConnected)) frame=requestAnimationFrame(plot);
+    if(chart.isConnected) prepare(chart,ctx);
+    if(caption.isConnected) combinedWave(width,now,still);
+    if(ripple.isConnected) drawRipples(waves,width,now,still);
+  }
+  function dotCentre(dot) {
+    const box=dot.getBoundingClientRect();
+    const [x,y]=getComputedStyle(dot).transformOrigin.split(' ').map(parseFloat);
+    return {x:box.left+x,y:box.top+y};
+  }
+  function drawRipples(ctx,width,now,still) {
+    prepare(ripple,ctx);
+    const first=accents.values().next().value;
+    const origin=dotCentre(first.origin);
+    const cx=origin.x,cy=90;
+    ripple.style.top=`${origin.y-cy}px`;
     let k=0;
-    for(const [i,voice] of voices) {
+    for(const [i,voice] of accents) {
       const {cycles,offset}=phase(i,voice,now,still);
-      const t=still ? .5 : Math.min(1,(now-voice.created)/1800);
+      const t=still ? .5 : Math.min(voice.bending ? .5 : 1,(now-voice.created)/1800);
       const size=Math.sin(Math.PI*t);
       const reach=width*Math.sqrt(t);
       if(!reach) continue;
-      const amplitude=size*(voices.size===1?33:15+8*(k%5));
+      const amplitude=size*(15+8*(k%5));
       ctx.beginPath();
       for(let x=Math.max(0,cx-reach);x<=Math.min(width,cx+reach);x+=2) {
         const angle=cycles*(x-cx)/width-offset;
         const taper=Math.cos(Math.PI*(x-cx)/(2*reach));
         ctx.lineTo(x,cy+Math.sin(angle)*amplitude*taper);
       }
-      ctx.strokeStyle=inks[k++%3];ctx.lineWidth=voices.size>5?1.45:2;ctx.stroke();
+      ctx.strokeStyle=inks[k++%3];ctx.lineWidth=1.45;ctx.stroke();
     }
     if(first.chord) {
       const t=still ? .5 : Math.min(1,(now-first.created)/1800);
@@ -1343,13 +1580,20 @@ function piano(title) {
   }
   function sync() {
     cancelAnimationFrame(frame);
-    if(!voices.size) return chart.remove();
-    const parent=voices.values().next().value.held ? hero : $('dialog[open]') || document.body;
-    if(chart.parentNode!==parent) parent.append(chart);
+    updateDotHint?.();
+    const dialog=$('dialog[open]');
+    const burst=accents.values().next().value?.chord;
+    if(!voices.size && (!accents.size || burst)) chart.remove();
+    else if(!chart.isConnected) hero.append(chart);
+    if(!burst) ripple.remove();
+    else if(!ripple.isConnected) (dialog || document.body).append(ripple);
+    if(!voices.size && !accents.size) return caption.remove();
+    if(!dialog && !caption.isConnected) hero.append(caption);
+    describe();
     plot();
   }
-  function release(i) {
-    const voice=voices.get(i);
+  function release(i,group=voices) {
+    const voice=group.get(i);
     if(!voice) return;
     clearTimeout(voice.timer);
     if(voice.bus) {
@@ -1357,41 +1601,50 @@ function piano(title) {
       voice.bus.gain.setTargetAtTime(0,now,.025);
       voice.strings.forEach(string=>string.stop(now+.18));
     }
-    keys[i].ariaPressed='false';
-    voices.delete(i);
+    if(group===voices) keys[i].ariaPressed='false';
+    group.delete(i);
+  }
+  function clearAccents() {
+    for(const i of accents.keys()) release(i,accents);
   }
   function silence() {
+    drag=null;
+    space?.apply(0);
+    clearAccents();
     for(const i of voices.keys()) release(i);
     sync();
   }
-  function sound(i,held,start,dot=null) {
-    release(i);
+  function sound(i,held,start,dot=null,bending=false) {
+    const group=held?voices:accents;
+    release(i,group);
     const origin=dot || keys[i];
-    const voice={start,held,origin,chord:!!dot,strings:[],created:performance.now()};
-    voices.set(i,voice);
-    keys[i].ariaPressed=String(held);
-    if(!held) voice.timer=setTimeout(()=>{ release(i);sync(); },1800);
+    const voice={start,bending,origin,chord:!!dot,strings:[],phase:0,elapsed:0,created:performance.now()};
+    if(!voices.size && !accents.size && spaceAmount) space?.apply(spaceAmount);
+    group.set(i,voice);
+    if(held) keys[i].ariaPressed='true';
+    else if(!bending) voice.timer=setTimeout(()=>{release(i,accents);sync();},1800);
     if(!audio || muted || toggle.getAttribute('aria-pressed')!=='true') return;
     voice.bus=audio.createGain();
-    voice.bus.connect(master);
+    voice.bus.connect(space.input);
     const hz=frequencies[i],volume=dot ? .21 : 1;
     // Keep the piano attack and let only the lower partials sustain.
     for(const [ratio,level,decay] of [[1,.105,1.8],[1.002,.048,1.4],[2.001,.054,.95],[3.004,.024,.6],[4.01,.019,.31],[6.04,.016,.12]]) {
       const string=audio.createOscillator(), env=audio.createGain();
       string.frequency.value=hz*ratio;
-      const sustain=held && ratio<=2.01;
+      string.detune.value=bend;
+      const sustain=(held || bending) && ratio<=2.01;
       env.gain.setValueAtTime(0,start);
       env.gain.linearRampToValueAtTime(level*volume,start+.006);
-      env.gain.exponentialRampToValueAtTime(sustain?level*.36:.0001,start+decay);
+      env.gain.exponentialRampToValueAtTime(sustain?level*volume*.36:.0001,start+decay);
       string.connect(env).connect(voice.bus);
       string.start(start);
-      if(sustain) voice.strings.push(string);
-      else string.stop(start+decay);
+      voice.strings.push(string);
+      if(!sustain) string.stop(start+decay);
     }
   }
   function preview(i) {
-    if(i<0 || voices.size>1 || [...voices.values()].some(v=>v.held) || muted) return;
-    silence();
+    if(i<0 || accents.size>1 || muted || drag) return;
+    clearAccents();
     highlight([keys[i]]);
     sound(i,false,audio?.currentTime ?? 0);
     sync();
@@ -1399,7 +1652,7 @@ function piano(title) {
   function latch(i) {
     if(muted) muted=false;
     enable();
-    for(const [j,voice] of voices) if(!voice.held) release(j);
+    clearAccents();
     if(voices.has(i)) release(i);
     else sound(i,true,audio?.currentTime ?? 0);
     sync();
@@ -1412,7 +1665,7 @@ function piano(title) {
     key.ariaPressed='false';
     key.tabIndex=i===0?0:-1;
     key.onpointerenter=e=>{
-      if(e.pointerType!=='mouse') return;
+      if(e.pointerType!=='mouse' || performance.now()<ignoreHoverUntil) return;
       enable(true);
       preview(i);
     };
@@ -1431,7 +1684,7 @@ function piano(title) {
     };
   });
   title.onpointermove=e=>{
-    if(e.pointerType==='mouse' || !e.buttons) return;
+    if(e.pointerType==='mouse' || !e.buttons || drag) return;
     const key=document.elementFromPoint(e.clientX,e.clientY);
     if(key!==previous) preview(keys.indexOf(key));
     previous=key;
@@ -1450,24 +1703,186 @@ function piano(title) {
   document.addEventListener('visibilitychange',()=>{if(document.hidden) silence();});
   window.addEventListener('pagehide',silence);
   new IntersectionObserver(([entry])=>{
-    if(!entry.isIntersecting && !chart.closest('dialog')) silence();
+    if(!entry.isIntersecting && !ripple.closest('dialog')) silence();
   }).observe(title);
-  new ResizeObserver(()=>{if(chart.parentNode===hero) sync();}).observe(hero);
+  new ResizeObserver(()=>{if(caption.isConnected) sync();}).observe(hero);
   for(const dialog of all('dialog')) {
     dialog.addEventListener('beforetoggle',silence);
-    dialog.addEventListener('close',()=>{if(dialog.contains(chart)) silence();});
+    dialog.addEventListener('close',()=>{if(dialog.contains(ripple)) silence();});
   }
   // One audio clock edge for the entire chord, with headroom for all 12 voices.
   let lastChord=-Infinity;
-  return dot => {
-    if (performance.now()-lastChord<180) return;
+  function burst(dot,bending=false) {
+    if (!bending && performance.now()-lastChord<180) return;
     lastChord=performance.now();
-    silence();enable();
+    if(bending) clearAccents();
+    else silence();
+    enable();
     const when=(audio?.currentTime ?? 0)+.035;
-    keys.forEach((_,i)=>sound(i,false,when,dot));
+    keys.forEach((_,i)=>sound(i,false,when,dot,bending));
     sync();
     highlight(keys);
-  };
+  }
+  function bind(dot) {
+    const hint=dot.title;
+    let discovered=false,hintTimer;
+    function stopHint() {
+      clearTimeout(hintTimer);
+      hintTimer=null;
+      dot.classList.remove('hinting');
+    }
+    function dismissHint() {
+      stopHint();
+      discovered=true;
+    }
+    // The initial wait and the pause between groups of three are both 2s.
+    // Overlapping notes keep the current cycle running.
+    updateDotHint=()=>{
+      if(!voices.size || $('.still')) return stopHint();
+      if(discovered || hintTimer || dot.classList.contains('hinting')) return;
+      hintTimer=setTimeout(()=>{
+        hintTimer=null;
+        if(!voices.size || $('.still') || document.hidden) return;
+        dot.classList.add('hinting');
+      },2000);
+    };
+    dot.addEventListener('animationend',e=>{
+      if(e.animationName!=='piano-ripple') return;
+      dot.classList.remove('hinting');
+      updateDotHint();
+    });
+    dot.addEventListener('pointerdown',dismissHint);
+    dot.addEventListener('click',dismissHint);
+    let moved=false,x=0,y=0,animation;
+    // Apply resistance along the radius so diagonal pulls have the same reach.
+    function position() {
+      const origin=dotCentre(dot).x-x;
+      const limit=Math.max(0,Math.min(86,innerWidth*.22,origin-19,innerWidth-origin-19));
+      const radius=Math.hypot(spaceAmount,bend/1200);
+      const travel=limit*(1.45-.45*radius);
+      x=spaceAmount*travel;
+      y=-bend/1200*travel;
+      dot.style.translate=`${x}px ${y}px`;
+      dot.style.setProperty('--stretch',`${Math.hypot(x,y)}px`);
+      dot.style.setProperty('--angle',`${Math.atan2(-y,-x)}rad`);
+    }
+    function adjust(horizontal,cents) {
+      const scale=Math.max(1,Math.hypot(horizontal,cents/1200));
+      const value=horizontal/scale;
+      if(spaceAmount!==value) {
+        spaceAmount=value;
+        space?.apply(value);
+        caption.dataset.effect=value?`${value<0?'Reverb':'Delay'} ${Math.round(Math.abs(value)*100)}%`:'';
+      }
+      const pitch=Math.round(cents/scale);
+      if(bend!==pitch) {
+        bend=pitch;
+        for(const group of [voices,accents]) {
+          for(const voice of group.values()) {
+            for(const string of voice.strings) string.detune.setTargetAtTime(bend,audio.currentTime,.012);
+          }
+        }
+        describe();
+        if($('.still') && (voices.size || accents.size)) plot();
+      }
+      const shifted=!!(spaceAmount || bend);
+      dot.classList.toggle('bending',shifted);
+      dot.title=shifted?`${caption.dataset.effect || 'Pitch'} · ${bend}¢ · Tap to centre`:hint;
+      dot.setAttribute('aria-label',dot.title);
+      position();
+    }
+    function centre() {
+      cancelAnimationFrame(animation);
+      ignoreHoverUntil=performance.now()+300;
+      const from=spaceAmount,cents=bend,start=performance.now();
+      if($('.still')) return adjust(0,0);
+      function tick(now) {
+        const remaining=Math.max(0,1-(now-start)/260)**3;
+        adjust(from*remaining,cents*remaining);
+        if(remaining) animation=requestAnimationFrame(tick);
+      }
+      animation=requestAnimationFrame(tick);
+    }
+    function audition() {
+      if(voices.size) return;
+      if(accents.size===1) {
+        sound(accents.keys().next().value,false,audio?.currentTime ?? 0,null,true);
+        sync();
+      } else burst(dot,true);
+    }
+    function finish() {
+      ignoreHoverUntil=Math.max(ignoreHoverUntil,performance.now()+80);
+      drag=null;
+      if(accents.values().next().value?.bending) {
+        clearAccents();
+        sync();
+      }
+    }
+    window.addEventListener('resize',()=>{if(spaceAmount || bend) position();});
+    dot.onpointerdown=e=>{
+      if(!e.isPrimary || e.button!==0) return;
+      cancelAnimationFrame(animation);
+      enable();
+      moved=false;
+      drag={id:e.pointerId,sx:e.clientX,sy:e.clientY,amount:spaceAmount,bend};
+      dot.setPointerCapture(e.pointerId);
+    };
+    dot.onpointermove=e=>{
+      if(drag?.id!==e.pointerId) return;
+      const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;
+      if(!moved) {
+        if(Math.hypot(dx,dy)<6) return;
+        moved=true;
+        audition();
+      }
+      // Shorten only the side facing a nearby screen edge. Each end is
+      // reachable on a phone, and picking the dot up again resumes in place.
+      function axis(start,delta,origin,size) {
+        if(!delta) return start;
+        const end=Math.sign(delta),remaining=Math.abs(end-start);
+        const room=(delta>0?size-origin:origin)-6;
+        const travel=Math.max(1,Math.min(260*remaining,room));
+        return start+delta*remaining/travel;
+      }
+      adjust(axis(drag.amount,dx,drag.sx,innerWidth),-1200*axis(-drag.bend/1200,dy,drag.sy,innerHeight));
+    };
+    dot.onpointerup=e=>{
+      if(drag?.id!==e.pointerId || moved || !(spaceAmount || bend)) return;
+      // Touch browsers can omit the click when the hit area is the dot's halo.
+      moved=true;
+      centre();
+    };
+    dot.onlostpointercapture=e=>{
+      if(drag?.id===e.pointerId) finish();
+    };
+    dot.onkeydown=e=>{
+      if(e.key==='Home') {
+        dismissHint();
+        e.preventDefault();
+        centre();
+        return;
+      }
+      if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) return;
+      dismissHint();
+      e.preventDefault();
+      cancelAnimationFrame(animation);
+      if(!drag) {
+        enable();
+        drag={keyboard:true};
+        audition();
+      }
+      const dx=Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft');
+      const dy=Number(e.key==='ArrowUp')-Number(e.key==='ArrowDown');
+      adjust(Math.round(spaceAmount*100+dx*(e.shiftKey?1:5))/100,bend+dy*(e.shiftKey?1:100));
+    };
+    dot.onkeyup=dot.onblur=()=>{if(drag?.keyboard) finish();};
+    return e=>{
+      if(e.detail && moved) return;
+      if(spaceAmount || bend) centre();
+      else burst(dot);
+    };
+  }
+  return {bind,burst};
 }
 
 // The map stays intact beneath a removable layer of refracted glass.
@@ -2235,7 +2650,7 @@ function punctuation(chord) {
   const drive=projectDrive(), climb=ascent();
   const actions=[
     ['.logo','Launch a miniature solar system','orbit'],
-    ['#name','Play all 12 notes together','chord'],
+    ['#name','Tap for all 12 notes · Drag ← reverb / delay → · ↕ pitch · Tap again to centre','chord'],
     ['#work','Race from IBM SHUmachers to Sheffield Collisions','projects'],
     ['#experience','Climb the experience timeline','timeline'],
     ['#about','Connect the skills','skills'],
@@ -2271,9 +2686,10 @@ function punctuation(chord) {
       button.textContent='.';
       $('span',host).replaceWith(button);
     }
-    button.onclick=()=>{
+    const playNotes=selector==='#name'?chord.bind(button):()=>chord.burst(button);
+    button.onclick=e=>{
       clear();
-      if(effect==='chord') return chord(button);
+      if(effect==='chord') return playNotes(e);
       if(effect==='projects') return drive(button);
       if(effect==='timeline') return climb(button);
       play(button,effect);
