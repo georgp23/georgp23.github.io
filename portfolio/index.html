@@ -13,6 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700;750;800;850;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="portfolio.css">
+  <script defer src="songs.js"></script>
   <script defer src="portfolio.js"></script>
 </head>
 <body>
@@ -76,13 +77,36 @@
       </div>
       <canvas class="weather" aria-hidden="true"></canvas>
       <div class="wrap intro">
-        <div class="eyebrow"><i></i> Machine Learning Engineer
+        <div class="eyebrow"><i></i><span class="job-title">Machine Learning Engineer</span>
+          <button class="song" type="button" aria-label="Play seasonal song" aria-pressed="false" hidden>
+            <svg viewBox="0 0 36 36" aria-hidden="true">
+              <circle cx="18" cy="18" r="16.5" pathLength="1"/>
+              <path d="M14 23V12l11-2v11m-11-6 11-2"/>
+              <ellipse cx="11.5" cy="23" rx="2.5" ry="2"/>
+              <ellipse cx="22.5" cy="21" rx="2.5" ry="2"/>
+              <rect x="13" y="13" width="10" height="10" rx="2"/>
+            </svg>
+            <span aria-hidden="true"></span>
+          </button>
           <button class="piano" aria-pressed="false" aria-label="Play name as piano" title="Enable piano · Hover or tap the letters">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg>
           </button>
         </div>
         <h1 id="name">George<br>Pedder<span>.</span></h1>
         <p class="lead">I build AI, automation and data tools that turn messy workflows into explainable, useful systems.</p>
+        <div class="loop" id="loop" role="region" aria-label="Loop maker" hidden>
+          <div class="loop-tools">
+            <button type="button" class="loop-play" aria-pressed="false" disabled>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2 14 8 4 14Z"/><rect x="3" y="3" width="10" height="10" rx="1"/></svg>
+              <span>Play loop</span>
+            </button>
+            <label><input type="number" aria-label="Tempo in beats per minute" min="50" max="200" value="112"> BPM</label>
+            <button type="button" class="loop-clear">Clear beat</button>
+            <button type="button" class="loop-close" aria-label="Close loop maker" title="Close loop maker"><svg aria-hidden="true"><use href="#close"/></svg></button>
+          </div>
+          <div class="beats" role="group" aria-label="Eight beats"></div>
+          <div class="loop-help">Pick a beat, then tap letters to add notes.</div>
+        </div>
         <div class="actions">
           <a class="button dark" href="#work">View projects <svg class="down"><use href="#arrow"/></svg></a>
           <button class="button" data-open="cv"><svg><use href="#file"/></svg> View CV</button>
