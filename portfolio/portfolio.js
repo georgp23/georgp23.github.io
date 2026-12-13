@@ -1679,7 +1679,7 @@ function piano(title) {
     }
   }
   function preview(i) {
-    if(i<0 || accents.size>1 || muted || drag || stopSong) return;
+    if(i<0 || accents.size>1 || muted || drag) return;
     clearAccents();
     highlight([keys[i]]);
     sound(i,false,audio?.currentTime ?? 0);
