@@ -1838,16 +1838,13 @@ function ascent() {
   }
   // The top of the date is the floor. Keep the leading palm planted on
   // its first letter until the knee is over the lip, then stand and walk.
-  function topOut(time,x,y,scale,date,dash,stacked) {
+  function topOut(time,x,y,scale,date,dash) {
     const floor=date.top+date.height*.22;
     const edge=date.left+3,seat=dash.left+dash.width/2;
     const pull=ease(time/.62),stand=ease((time-.56)/.52);
     const walk=clamp((time-1.08)/1.32);
     const sit=ease((time-2.4)/.66),rest=Math.max(0,time-3.06);
-    // Leave clearance under the CV link on stacked layouts.
-    const walkingScale=Math.min(scale,stacked?.69:1.35);
-    const steps=Math.max(2,Math.round((seat-edge)/(32*walkingScale)));
-    scale=mix(mix(scale,walkingScale,ease(time/.75)),Math.min(scale,stacked?1.03:1.3),sit);
+    const steps=Math.max(2,Math.round((seat-edge)/(32*scale)));
     const phase=walk*steps*tau;
     const stride=(seat-edge-6*scale)/(steps*4*scale);
     const hipX=mix(mix(x-7*scale,edge,pull),edge+6*scale,stand)+(seat-edge-6*scale)*walk;
@@ -1995,7 +1992,7 @@ function ascent() {
     const dot=button.getBoundingClientRect(),line=timeline.getBoundingClientRect();
     const startScroll=scrollY,sx=dot.left+dot.width*.63,sy=dot.top+dot.height*.77;
     const x=line.left+.5,stacked=sx>x;
-    const scale=Math.min(1.55,(x-1)/22,parseFloat(getComputedStyle(timeline).paddingLeft)/14);
+    const scale=Number(getComputedStyle(section).getPropertyValue('--climber-scale'));
     // Use layout offsets so the entrance animation can't move a rope anchor.
     const pin=$('.beacon',timeline);
     const offset=parseFloat(getComputedStyle(pin).top)+pin.offsetHeight/2;
@@ -2136,7 +2133,7 @@ function ascent() {
       ctx.restore();
       if(topTime>=0) {
         if(topTime>=3.06) return settle();
-        topOut(topTime,x,cy,scale,date.getBoundingClientRect(),dash.getBoundingClientRect(),stacked);
+        topOut(topTime,x,cy,scale,date.getBoundingClientRect(),dash.getBoundingClientRect());
         frame=requestAnimationFrame(draw);
         return;
       }
@@ -2184,18 +2181,20 @@ function languageFlip(button) {
     pill.replaceChildren(slot);
     return label;
   });
-  button.title='Flip skills through Spanish, Japanese and English';
+  button.title='Flip skills through Spanish, Japanese, German, Greek and English';
   button.setAttribute('aria-controls','skills');
   button.onclick=async()=>{
     if(button.hasAttribute('aria-busy')) return;
     button.setAttribute('aria-busy','true');
     const still=!!$('.still');
     const flip=(from,to)=>Promise.all(labels.map(label=>
-      label.animate({rotate:[`x ${from}deg`,`x ${to}deg`]},{duration:85,easing:'ease-in-out'}).finished
+      label.animate({rotate:[`x ${from}deg`,`x ${to}deg`]},{duration:55,easing:'ease-in-out'}).finished
     ));
     const widths=labels.map(label=>label.getBoundingClientRect().width);
     labels.forEach((label,i)=>label.parentElement.style.width=`${widths[i]}px`);
-    for(const lang of ['es','ja','en']) {
+    // Keep the original 1.61 s cycle, including the final flip to English.
+    const start=performance.now();
+    for(const [i,lang] of ['es','ja','de','el','en'].entries()) {
       if(!still) await flip(0,90);
       labels.forEach((label,i)=>{
         label.lang=lang;
@@ -2205,7 +2204,10 @@ function languageFlip(button) {
       const scales=labels.map((label,i)=>Math.min(1,widths[i]/label.getBoundingClientRect().width));
       labels.forEach((label,i)=>label.style.transform=`scaleX(${scales[i]})`);
       if(!still) await flip(-90,0);
-      if(lang!=='en') await new Promise(resolve=>setTimeout(resolve,550));
+      if(lang!=='en') {
+        const next=start+(i+1)*(still?275:375);
+        await new Promise(resolve=>setTimeout(resolve,Math.max(0,next-performance.now())));
+      }
     }
     labels.forEach(label=>{
       label.removeAttribute('lang');
