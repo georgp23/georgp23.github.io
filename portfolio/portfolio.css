@@ -79,12 +79,35 @@ h1 :is(span,.dot) { margin-left: .015em; }
 .landscape { position: absolute; inset: 0; z-index: -1; container-type: size; }
 .landscape canvas, .sky, .trails { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .birds { position: absolute; width: 10%; height: 9%; left: 51%; top: 21%; pointer-events: none; animation: glide var(--duration,14s) ease-in-out infinite alternate; }
+.night .birds { mix-blend-mode: difference; }
 @keyframes glide { to { transform: translate(112%, -47%); } }
-.birds i { position: absolute; width: 21%; aspect-ratio: 3; transform: scale(calc(1 - var(--i) * .094)) rotate(-10deg); }
-.birds i::before,.birds i::after { content: ""; position: absolute; top: 0; left: 0; width: 54%; height: 100%; border-top: 3px solid var(--ink); border-radius: 90%; transform-origin: right; animation: wing 1.65s ease-in-out infinite; animation-delay: calc(-.33s * var(--i)); }
-.birds i::after { left: 100%; scale: -1 1; transform-origin: left; animation-name: wing-right; }
-@keyframes wing { 0%,55%,100% { transform: rotate(27deg); } 72% { transform: rotate(-22deg); } }
-@keyframes wing-right { 0%,55%,100% { transform: rotate(-27deg); } 72% { transform: rotate(22deg); } }
+.birds svg { position: absolute; width: clamp(21px,26%,40px); height: auto; overflow: visible; fill: var(--ink); stroke: none; scale: calc(1 - var(--i) * .078); rotate: var(--bank); animation: soar 4.8s ease-in-out infinite alternate; animation-delay: calc(-1.3s * var(--i)); }
+.birds :is(.near-wing,.far-wing) { transform-origin: 40px 28px; animation: wingbeat var(--flap) ease-in-out infinite; animation-delay: calc(-.39s * var(--i)); }
+.birds .far-wing { opacity: .88; animation-delay: calc(-.39s * var(--i) - .04s); }
+/* One turn cycle spans both legs of the wind-driven glide. Keep the wings
+   spread as the body passes through a foreshortened, head-on silhouette. */
+.birds g,.birds .bird-body {
+  transform-origin: 40px 28px;
+  animation: bank calc(2 * var(--duration,14s)) ease-in-out infinite;
+  animation-delay: calc(.04 * var(--duration,14s) + (var(--i) - 3) * .05s);
+}
+.birds .bird-body { animation-name: turn; }
+@keyframes bank {
+  0%,46%,50%,96%,100% { transform: rotate(0deg); }
+  48% { transform: rotate(-23deg); }
+  98% { transform: rotate(23deg); }
+}
+@keyframes turn {
+  0%,46%,100% { transform: rotate(0deg) scaleX(1); animation-timing-function: ease-in; }
+  48%,98% { transform: rotate(-74deg) scaleX(.6); animation-timing-function: ease-out; }
+  50%,96% { transform: rotate(-148deg) scaleX(1); animation-timing-function: ease-in; }
+}
+@keyframes soar { to { translate: 8% -24%; rotate: calc(var(--bank) + 9deg); } }
+@keyframes wingbeat {
+  0%,48%,100% { transform: scaleY(.66); }
+  60%,84% { transform: scaleY(1.08); }
+  72% { transform: scaleY(-.54); }
+}
 .weather { position: absolute; inset: 0 0 auto; width: 100%; height: calc(100% + 180px); pointer-events: none; z-index: -1; }
 .intro .piano { pointer-events: auto; color: var(--body); display: grid; flex: none; place-items: center; width: 36px; height: 36px; margin-block: -9px; border-radius: 50%; }
 .piano:hover,.piano[aria-pressed=true] { color: var(--orange); background: #ff681518; }
@@ -119,7 +142,7 @@ h1 :is(span,.dot) { margin-left: .015em; }
 @media (max-width: 680px) { .loop { width: min(100%,26rem); } }
 #name .dot { cursor: grab; touch-action: none; user-select: none; transform-origin: 71% 77.3%; }
 /* Optical centre of the full stop with the heading's tight letter spacing. */
-#name .dot::before, #name .dot::after { left: 71%; top: 77.3%; }
+#name .dot::before, #name .dot::after, #name .dot-disc { left: 71%; top: 77.3%; }
 #name .dot.hinting::before { content: ""; position: absolute; translate: -50% -50%; width: max(14px,.16em); aspect-ratio: 1; border-radius: 50%; border: 1px solid currentColor; pointer-events: none; animation: piano-ripple 1.6s ease-out 3; }
 @keyframes piano-ripple {
   0% { scale: .8; opacity: 0; }
@@ -127,8 +150,19 @@ h1 :is(span,.dot) { margin-left: .015em; }
   100% { scale: 2.6; opacity: 0; }
 }
 :root.still #name .dot.hinting::before { animation: none; opacity: 0; }
-#name .dot.bending { z-index: 3; scale: 1; pointer-events: none; }
-#name .dot.bending::after { pointer-events: auto; border: 1px solid #ff702a70; }
+#name .dot.bending { z-index: 3; scale: 1; pointer-events: none; color: transparent; }
+#name .dot-disc {
+  display: none; position: absolute; translate: -50% -50%; width: max(32px,.3em); aspect-ratio: 1; margin: 0;
+  background: radial-gradient(circle, var(--orange) calc(.082em + 1px), #ff702a70 calc(.082em + 1px));
+  /* One glyph mask covers the solid dot and the fine ring, leaving the gap clear. */
+  mask-image: radial-gradient(circle closest-side,
+    #000 calc(.082em - .5px), transparent calc(.082em + .5px),
+    transparent calc(100% - 1.5px), #000 calc(100% - .5px), transparent 100%);
+}
+#name .bending .dot-disc { display: block; }
+#name .dot-disc span { position: absolute; margin: 0; color: var(--ink); }
+#name .dot-disc span::before { content: attr(data-glyph); }
+#name .dot.bending::after { pointer-events: auto; box-shadow: none; }
 #name .dot:active { cursor: grabbing; scale: 1; }
 #name .dot.bending::before { content: ""; position: absolute; height: 2px; width: var(--stretch); background: linear-gradient(90deg,var(--orange),#ff632a40); transform-origin: left; rotate: var(--angle); pointer-events: none; }
 .pitch-name { position: absolute; translate: 0 -50%; white-space: nowrap; font: 500 .86rem/1.3 var(--mono); color: var(--ink); pointer-events: none; z-index: 2; }
@@ -469,7 +503,6 @@ body.immersed { overflow: hidden; }
   .cable { left: 11%; width: 89%; }
   .gondola { width: 31px; }
   .sky { mask-image: linear-gradient(transparent,black 26%); }
-  .birds i::before,.birds i::after { border-width: 2px; }
   .immersive { height: 38px; width: 38px; }
 }
 .offscreen *, .offscreen *::after,.offscreen *::before, :root:not(.night) .sky * { animation-play-state: paused; }

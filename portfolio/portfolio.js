@@ -504,12 +504,15 @@ function landscape() {
   const root = document.documentElement;
   controls.motion.defaultChecked = !reduced.matches;
   let timer, skyReady = false, sunX, sunY, drag, moved = false;
+  const flock=$('.birds'),silhouette=$('template',flock).content.firstElementChild;
   for (let i=0;i<7;i++) {
-    const bird = document.createElement('i');
+    const bird=silhouette.cloneNode(true);
     bird.style.setProperty('--i',i);
+    bird.style.setProperty('--bank',`${[-9,12,5,-14,8,-5,14][i]}deg`);
+    bird.style.setProperty('--flap',`${1.45+(i*7%5)*.16}s`);
     bird.style.left = `${[2,33,46,67,84,18,100][i]}%`;
     bird.style.top = `${[45,8,78,32,54,99,21][i]}%`;
-    $('.birds').append(bird);
+    flock.append(bird);
   }
   function dayNight(night) {
     controls.night.checked = night;
@@ -1422,6 +1425,7 @@ function instrumentEffects(audio,master) {
 }
 
 function piano(title) {
+  const glideSeconds=.23;
   const toggle=$('.piano'), keys=all('i',title),hero=title.closest('.hero');
   const midi=[48,52,55,57,60,62,64,67,69,72,74,76];
   const pitch=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
@@ -1439,7 +1443,7 @@ function piano(title) {
   ripple.setAttribute('aria-hidden','true');
   // Latches and short attacks have independent lifetimes, even on the same key.
   const voices=new Map(),accents=new Map();
-  let updateDotHint,stopSong,maker;
+  let updateDotHint,updateDotContrast,stopSong,maker;
   let frame,bend=0,drag,ignoreHoverUntil=0;
   const shapes=new Map([
     ['0,4,7',' major'],['0,3,7',' minor'],['0,2,7','sus2'],['0,5,7','sus4'],
@@ -1486,7 +1490,7 @@ function piano(title) {
     void title.offsetWidth;
     for(const key of letters) {
       key.classList.add('playing');
-      key.animate([{translate:'0 0'},{translate:'0 -8%',color:'var(--orange)',offset:.25},{translate:'0 0'}],{duration:530});
+      key.animate([{translate:'0 0'},{translate:'0 -8%',color:'var(--orange)',offset:.25},{translate:'0 0'}],{duration:530,id:'note-flash'});
     }
   }
   // Each trace spans 3.43 m of air. Slow the travelling phase, not the pitch
@@ -1608,6 +1612,7 @@ function piano(title) {
   function sync() {
     cancelAnimationFrame(frame);
     updateDotHint?.();
+    updateDotContrast?.();
     const dialog=$('dialog[open]');
     const burst=accents.values().next().value?.chord;
     if(!voices.size && (!accents.size || burst)) chart.remove();
@@ -1842,8 +1847,8 @@ function piano(title) {
         const progress=time-index;
         const step=bar.steps.findLastIndex(event=>event.at<=progress);
         const previous=bars[index-1]?.space ?? 0;
-        const glide=(1-Math.cos(Math.PI*Math.min(1,progress*score.beats)))/2;
-        const fade=index===bars.length-1?Math.min(1,(1-progress)*3):1;
+        const glide=(1-Math.cos(Math.PI*Math.min(1,progress*duration/glideSeconds)))/2;
+        const fade=index===bars.length-1?Math.min(1,(1-progress)*duration/glideSeconds):1;
         const effect=(previous+(bar.space-previous)*glide)*fade;
         const {at,parts,hit}=bar.steps[step];
         const when=Math.max(audio.currentTime,start+(index+at)*duration);
@@ -1854,8 +1859,10 @@ function piano(title) {
             if(index!==barIndex || voice.part in parts) release(i,voices,when);
           }
         }
-        const pitch=bar.to+(bar.from-bar.to)*Math.max(0,1-progress*duration/.23)**2;
-        if(Math.abs(spaceAmount-effect)>.0001 || bend!==Math.round(pitch)) moveDot(effect,pitch);
+        const pitch=bar.to+(bar.from-bar.to)*Math.max(0,1-progress*duration/glideSeconds)**2;
+        // One visual destination per bar, even while the audio envelope changes.
+        if(index!==barIndex) moveDot(effect,pitch,[bar.space,bar.to]);
+        else if(Math.abs(spaceAmount-effect)>.0001 || bend!==Math.round(pitch)) moveDot(effect,pitch,null);
         if(attack) {
           const energy=score.dynamics?.[Math.floor(index/4)] ?? 1;
           playParts(parts,when,step,energy);
@@ -1916,6 +1923,7 @@ function piano(title) {
         play.disabled?`Tap the letters above to write beat ${selected+1}.`:
         'Tap letters for notes · Tap the scene for drums';
       keys.forEach((key,i)=>key.classList.toggle('in-beat',!playing && beats[selected].keys.has(i)));
+      updateDotContrast();
     }
     function lift(when) {
       for(const i of voices.keys()) release(i,voices,when);
@@ -2074,17 +2082,60 @@ function piano(title) {
     dot.addEventListener('pointerdown',dismissHint);
     dot.addEventListener('click',dismissHint);
     let moved=false,x=0,y=0,animation;
+    // Clip copies of the active glyphs to the disc and ring. Counters and spaces
+    // between strokes stay orange, even if two letters cross the dot at once.
+    const disc=document.createElement('span');
+    disc.className='dot-disc';
+    disc.setAttribute('aria-hidden','true');
+    dot.append(disc);
+    const glyphs=keys.map(key=>{
+      const glyph=document.createElement('span');
+      glyph.dataset.glyph=key.textContent;
+      return glyph;
+    });
+    let contrastFrame;
+    updateDotContrast=()=>{
+      cancelAnimationFrame(contrastFrame);
+      if(!x && !y) {
+        if(disc.childElementCount) disc.replaceChildren();
+        return;
+      }
+      const box=disc.getBoundingClientRect();
+      let moving=false;
+      const positions=keys.map(key=>{
+        const active=key.ariaPressed==='true' || key.classList.contains('in-beat');
+        const flash=key.classList.contains('playing') && key.getAnimations().some(a=>a.id==='note-flash');
+        if(!active && !flash) return;
+        const r=key.getBoundingClientRect();
+        if(r.right+r.height*.1<box.left || r.left>box.right+box.width) return;
+        if(flash) moving=true;
+        return r;
+      });
+      positions.forEach((r,i)=>{
+        const glyph=glyphs[i];
+        if(!r) return glyph.remove();
+        glyph.style.left=`${r.left-box.left}px`;
+        glyph.style.top=`${r.top-box.top}px`;
+        if(!glyph.parentNode) disc.append(glyph);
+      });
+      if(moving) contrastFrame=requestAnimationFrame(updateDotContrast);
+    };
     // Apply resistance along the radius so diagonal pulls have the same reach.
-    function position() {
+    function offset(horizontal,cents) {
       const origin=dotCentre(dot).x-x;
       const limit=Math.max(0,Math.min(86,innerWidth*.22,origin-19,innerWidth-origin-19));
-      const radius=Math.hypot(spaceAmount,bend/1200);
+      const radius=Math.hypot(horizontal,cents/1200);
       const travel=limit*(1.45-.45*radius);
-      x=spaceAmount*travel;
-      y=-bend/1200*travel;
+      return [horizontal*travel,-cents/1200*travel];
+    }
+    function place(dx,dy) {
+      x=dx;
+      y=dy;
+      dot.classList.toggle('bending',!!(x || y));
       dot.style.translate=`${x}px ${y}px`;
       dot.style.setProperty('--stretch',`${Math.hypot(x,y)}px`);
       dot.style.setProperty('--angle',`${Math.atan2(-y,-x)}rad`);
+      updateDotContrast();
     }
     function adjust(horizontal,cents,record=true) {
       const scale=Math.max(1,Math.hypot(horizontal,cents/1200));
@@ -2106,15 +2157,35 @@ function piano(title) {
         if($('.still') && (voices.size || accents.size)) plot();
       }
       const shifted=!!(spaceAmount || bend);
-      dot.classList.toggle('bending',shifted);
       dot.title=shifted?`${caption.dataset.effect || 'Pitch'} · ${bend}¢ · Tap to centre`:maker?.open?'Close loop maker':hint;
       dot.setAttribute('aria-label',dot.title);
       if(record) maker?.tune(spaceAmount,bend);
-      if(record || !(stopSong || maker?.playing) || !$('.still')) position();
+      if(record) place(...offset(spaceAmount,bend));
     }
-    function moveDot(horizontal,cents) {
-      cancelAnimationFrame(animation);
+    function moveDot(horizontal,cents,target=[horizontal,cents]) {
       adjust(horizontal,cents,false);
+      if(!target) {
+        if(!animation && !$('.still')) place(...offset(spaceAmount,bend));
+        return;
+      }
+      cancelAnimationFrame(animation);
+      animation=null;
+      if($('.still')) {
+        if(!stopSong && !maker?.playing) place(...offset(spaceAmount,bend));
+        return;
+      }
+      // Interpolate the actual on-screen position, not the oscillator tuning.
+      // A long jump and a small nudge both arrive after the same interval.
+      const [tx,ty]=offset(...target);
+      const sx=x,sy=y,start=performance.now();
+      if(Math.hypot(tx-sx,ty-sy)<.1) return place(tx,ty);
+      function glide(now) {
+        const t=Math.max(0,Math.min(1,(now-start)/(1000*glideSeconds)));
+        const ease=t*t*(3-2*t);
+        place(sx+(tx-sx)*ease,sy+(ty-sy)*ease);
+        animation=t<1?requestAnimationFrame(glide):null;
+      }
+      animation=requestAnimationFrame(glide);
     }
     maker=loopMaker(dot,moveDot);
     songPlayer(moveDot);
@@ -2150,7 +2221,9 @@ function piano(title) {
         sync();
       }
     }
-    window.addEventListener('resize',()=>{if(spaceAmount || bend) position();});
+    window.addEventListener('resize',()=>{
+      if(spaceAmount || bend || x || y) place(...offset(spaceAmount,bend));
+    });
     dot.onpointerdown=e=>{
       if(!e.isPrimary || e.button!==0) return;
       if(stopSong) silence();

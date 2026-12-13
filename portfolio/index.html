@@ -49,7 +49,17 @@
         <button class="orb" aria-label="Drag the sun, or press to switch to night" aria-pressed="false"><span>Drag or tap</span></button>
         <canvas id="terrain" aria-hidden="true"></canvas>
         <canvas id="forest" aria-hidden="true"></canvas>
-        <div class="birds" aria-hidden="true"></div>
+        <div class="birds" aria-hidden="true">
+          <template>
+            <svg viewBox="0 0 80 52">
+              <g>
+                <path class="far-wing" d="M39 27Q48 9 61 10Q72 10 80 3L67 16Q59 17 47 30Z"/>
+                <path class="bird-body" d="M36 27Q41 23 46 23Q51 17 55 22L62 23L55 25Q52 32 39 33L23 47L30 35L13 39Z"/>
+                <path class="near-wing" d="M44 27Q34 8 21 9Q9 9 0 1Q6 12 19 16Q28 19 35 31L42 30Z"/>
+              </g>
+            </svg>
+          </template>
+        </div>
         <div class="cable">
           <svg class="wire" viewBox="0 0 600 128" preserveAspectRatio="none" aria-hidden="true">
             <path d="M0 125Q300 108 600 0"/>
