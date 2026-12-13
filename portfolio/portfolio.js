@@ -1705,292 +1705,230 @@ function projectDrive() {
   };
 }
 
-// One clock drives the dominoes, gearbox, gripper and timeline. Coordinates
-// are relative to the visible timeline, so the dot can cross the gutter.
-function timeMachine() {
+function abseil() {
   const section=$('#experience'),timeline=$('.timeline',section);
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
-  canvas.className='clockwork';
+  canvas.className='abseil';
   canvas.setAttribute('aria-hidden','true');
-  const navy='#132639',orange='#ff5d27',brass='#e7a555',paper='#fff1d0';
+  const navy='#122638',orange='#ff5d27',gold='#ffc15b',paper='#fff1d0';
   const clamp=v=>Math.min(1,Math.max(0,v));
-  const ease=v=>{const t=clamp(v);return t*t*(3-2*t);};
+  const ease=v=>{const u=clamp(v);return u*u*(3-2*u);};
   const mix=(a,b,u)=>a+(b-a)*u;
-  const months='JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ');
-  const entries=all('article',timeline).map(el=>{
-    const label=$('small',el),date=label.textContent;
-    const month=months.indexOf(date.slice(0,3).toUpperCase());
-    const year=Number(date.match(/\d{4}/)[0]);
-    return {el,label,month,year,name:$('h3',el).textContent.replace(' ↗','')};
-  });
-  function rect(x,y,w,h,fill,r=0) {
-    ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();
-  }
-  function text(value,x,y,size,fill) {
-    ctx.font=`bold ${size}px monospace`;ctx.textAlign='center';ctx.fillStyle=fill;
-    ctx.fillText(value,x,y);
-  }
-  function gear(x,y,r,teeth,angle,ink) {
-    ctx.save();ctx.translate(x,y);ctx.rotate(angle);
-    for(let i=0;i<teeth;i++) {
-      ctx.rotate(tau/teeth);
-      rect(-5,-r-5,10,12,ink,2);
+
+  // The harness is the origin. Boots extend on a push and tuck on landing.
+  function climber(t,kick,wave) {
+    function limb(points,ink,width) {
+      path(ctx,points,navy,width+2);
+      path(ctx,points,ink,width);
     }
-    disc(ctx,0,0,r,ink);disc(ctx,0,0,r*.76,navy);
-    for(let i=0;i<6;i++) {
-      ctx.rotate(tau/6);rect(-3,-r*.8,6,r*.8,ink);
-    }
-    disc(ctx,0,0,r*.38,ink);disc(ctx,0,0,6,navy);disc(ctx,-1,-1,2,paper);
-    ctx.restore();
-  }
-  function ball(x,y,r=11) {
-    disc(ctx,x,y,r,orange);
-    disc(ctx,x-r*.33,y-r*.36,r*.22,'#ffcc96');
-  }
-  function arm(x,y,open) {
-    // Solve a two-link elbow so the jaws stay attached to the travelling dot.
-    const dx=x-439,dy=y-302,d=Math.hypot(dx,dy);
-    const reach=Math.sqrt(Math.max(0,173**2-d*d/4));
-    const joint=[439+dx/2-dy*reach/d,302+dy/2+dx*reach/d];
-    const links=[[439,302],joint,[x,y]];
-    path(ctx,links,navy,32);path(ctx,links,brass,23);path(ctx,links,navy,4);
-    for(const [a,b] of links) {
-      disc(ctx,a,b,20,navy);disc(ctx,a,b,13,orange);
-      disc(ctx,a,b,7,paper);path(ctx,[[a-3,b+3],[a+3,b-3]],navy,2);
-    }
-    rect(391,314,96,16,navy,4);
-    rect(400,318,78,4,brass);
+    const skin='#f5b67e',shirt='#338c89',hair='#52352b';
+    const gesture=Math.sin(t*15)*wave;
+    // Bent knees, dark trousers and rubber-toed climbing shoes.
     for(const side of [-1,1]) {
-      const finger=[[x,y+14],[x+side*(16+open*9),y+25],[x+side*(15+open*14),y+42],[x+side*(8+open*16),y+48]];
-      path(ctx,finger,navy,9);path(ctx,finger,brass,3);
+      const knee=8+side*3+kick*4,boot=7+side*6+kick*9;
+      const sole=15-side*3-kick*(6+side*2);
+      limb([[0,0],[knee,2-side*3-kick*3],[boot,sole]],side<0?'#496072':'#30475b',4.5);
+      limb([[boot-1,sole],[boot+4,sole-1]],gold,3);
+      path(ctx,[[boot-2,sole+2],[boot+5,sole],[boot+5,sole-1]],navy,1.6);
     }
-  }
-  function contraption(t,sx,sy) {
-    const launch=clamp(t/.8),roll=clamp((t-.8)/1.35);
-    const turn=clamp((t-2.15)/.58),catching=ease((t-2.73)/.38);
-    const carry=ease((t-3.17)/.88),slip=clamp((t-4.05)/.46);
-    const press=ease((t-4.51)/.09);
-    const shake=Math.sin(66*t)*5*ease((t-3.75)*4)*(1-slip);
-    const wristX=mix(307,141,carry)+shake,wristY=163-34*Math.sin(Math.PI*carry);
-    ctx.save();
-    ctx.globalAlpha*=ease(t*3);
-    rect(0,97,401,9,navy,4);
-    rect(0,97,401,3,brass,1);
-    for(let i=entries.length-1;i>=0;i--) {
-      const {month,year}=entries[i];
-      const lift=ease((t-.04*i)*3),fall=ease((t-.8-.16*i)/.36);
-      ctx.save();ctx.translate(29+i*46,97);
-      ctx.rotate(fall*1.02);ctx.scale(1,lift);
-      rect(-17,-76,34,76,navy,5);
-      rect(-14,-73,28,69,i%2?paper:brass,3);
-      rect(-14,-42,28,2,navy);
-      text(months[month],0,-53,13,navy);
-      text(String(year%100),0,-16,20,navy);
-      ctx.restore();
-    }
-    const spin=tau*(.75*turn+.4*catching+carry*.45);
-    gear(449,83,46,16,spin,brass);
-    gear(492,147,28,10,-spin*1.6,orange);
-    gear(452,196,32,12,spin*1.33,brass);
-    // Spring-loaded rewind key and the interlock between the arm and gears.
-    path(ctx,[[148,322],[148,355],[437,355],[437,327]],navy,5);
-    for(let i=0;i<6;i++) disc(ctx,196+39*i,355,4,t>3.88-i*.11?orange:brass);
-    rect(92,301+press*15,112,25,navy,5);
-    rect(96,295+press*15,104,24,orange,6);
-    for(const x of [127,148]) polygon(ctx,[[x,307+press*15],[x+16,298+press*15],[x+16,316+press*15]],paper);
-    rect(75,320,146,16,navy,4);rect(84,324,128,3,brass);
-    arm(wristX,wristY,1-ease((t-2.97)*6)+ease((t-4)*7));
-    if(t>3.78 && t<4.5) {
-      text('!',wristX-35,wristY-14+shake,37,orange);
-      for(let i=0;i<5;i++) {
-        const a=i*2.5+t*3;
-        path(ctx,[[wristX+Math.sin(a)*30,wristY+Math.cos(a)*30],
-          [wristX+Math.sin(a)*43,wristY+Math.cos(a)*43]],orange,3);
-      }
-    }
-    ctx.restore();
-    if(t<.8) {
-      ball(mix(sx,29,launch),mix(sy,10,launch)-54*Math.sin(launch*Math.PI),6+5*launch);
-    } else if(t<2.15) {
-      ball(mix(29,449,roll),10+17*roll-11*Math.abs(Math.sin(roll*Math.PI*8)));
-    } else if(t<2.73) {
-      const angle=turn*Math.PI*1.5-Math.PI/2;
-      ball(449+56*Math.cos(angle),83+56*Math.sin(angle));
-    } else if(t<3.11) {
-      ball(mix(393,307,catching),mix(83,201,catching));
-    } else {
-      ball(mix(wristX,148,slip),mix(wristY+38,284,slip*slip)+press*15);
-    }
-  }
-  function clock(angle,date,reverse) {
+    const grip=5+kick*5;
+    limb([[-5,-12],[2,-7],[grip,-15+kick*3]],skin,3.5);
+    disc(ctx,grip,-15+kick*3,2.7,skin);
+    limb([[-8,-18],[-6,-12]],skin,4);
+    limb([[-7,-12],[-1,-2]],shirt,10);
+    path(ctx,[[-10,-14],[-1,-8],[2,-3]],paper,1.5);
+    // Waist belt, leg loop and a small rack of swinging carabiners.
+    limb([[-6,1],[4,-4]],navy,3);
+    path(ctx,[[2,5],[6,1]],orange,2);
+    disc(ctx,4,-3,2.2,gold);
     for(let i=0;i<3;i++) {
-      ctx.beginPath();
-      ctx.arc(0,0,136+i*12,angle/(i+2),angle/(i+2)+Math.PI*1.49);
-      ctx.lineWidth=i===0?3:1.5;ctx.strokeStyle=i===1?orange:brass;ctx.stroke();
-    }
-    disc(ctx,0,3,127,navy);
-    disc(ctx,0,0,121,brass);
-    disc(ctx,0,0,115,navy);
-    for(let i=0;i<60;i++) {
-      const a=i*tau/60,x=Math.sin(a),y=-Math.cos(a);
-      const r=i%5?104:97;
-      path(ctx,[[r*x,r*y],[110*x,110*y]],i%5?paper:brass,i%5?1:4);
-      if(i%15===0) text(String(i/5||12),x*81,y*81+6,18,paper);
-    }
-    gear(-34,2,26,10,angle*.45,'#977044');
-    gear(0,-26,15,6,-angle*.75,'#a45d36');
-    rect(-56,36,112,30,paper,4);
-    text(date,0,57,20,navy);
-    for(const [a,r,color,line] of [[angle/12,55,paper,7],[angle,93,orange,4]]) {
-      path(ctx,[[-13*Math.sin(a),13*Math.cos(a)],[r*Math.sin(a),-r*Math.cos(a)]],color,line);
-    }
-    ball(0,0,10);
-    for(const x of [-13,2]) {
-      const dir=reverse?-1:1;
-      polygon(ctx,[[x,140],[x,156],[x+dir*13,148]],orange);
-    }
-  }
-  const impact=4.51,oldest=6.9,finish=9.6;
-  const monthIndex=entry=>entry.year*12+entry.month;
-  const startMonth=monthIndex(entries.at(-1)),endMonth=monthIndex(entries[0]);
-  const stamp=n=>`${months[n%12]} ${Math.floor(n/12)}`;
-  let frame,timer;
-  function reset() {
-    if(!canvas.isConnected) return;
-    cancelAnimationFrame(frame);clearTimeout(timer);
-    canvas.remove();section.classList.remove('winding');
-    for(const {el,label} of entries) {
-      el.style.removeProperty('--exposure');
-      delete label.dataset.roll;
-    }
-  }
-  $('#milestones').addEventListener('change',reset);
-  document.addEventListener('visibilitychange',reset);
-  window.addEventListener('resize',reset);
-  document.addEventListener('keydown',e=>{if(e.key==='Escape') reset();});
-  return button=>{
-    reset();
-    const still=!!$('.still'),width=innerWidth,height=innerHeight;
-    const header=$('header').offsetHeight;
-    const bounds=section.getBoundingClientRect();
-    // When the heading has only just entered the screen, make room for the
-    // chain reaction. Once it starts, manual scrolling always takes priority.
-    const room=Math.min(height-header,550);
-    if(bounds.top>height-room || timeline.getBoundingClientRect().bottom<header+room*.7) {
-      section.scrollIntoView({block:'start',behavior:'instant'});
-    }
-    const line=timeline.getBoundingClientRect(),dot=button.getBoundingClientRect();
-    const top=Math.max(header+6,line.top),bottom=Math.min(height-8,line.bottom);
-    const zoom=Math.min(line.width/540,(bottom-top)/399,1.35);
-    if(zoom<=0) return;
-    const left=line.left+(line.width-540*zoom)/2;
-    const sx=(dot.left+dot.width*.63-left)/zoom,sy=(dot.top+dot.height*.77-top)/zoom;
-    const dpr=Math.min(2,devicePixelRatio,Math.sqrt(1650000/(width*height)));
-    canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
-    ctx.setTransform(dpr,0,0,dpr,0,0);
-    ctx.lineCap='round';ctx.lineJoin='round';
-    const visible=entries.filter(({el})=>!el.hidden);
-    const rows=visible.map(({label})=>(label.getBoundingClientRect().top+11-top)/zoom);
-    const started=performance.now(),scroll=window.scrollY;
-    section.classList.add('winding');section.append(canvas);
-    function render(now) {
-      const time=still?oldest:Math.max(0,(now-started)/1000);
-      if(time>=finish+.66 || $('dialog[open]') || Math.abs(scroll-window.scrollY)>2) return reset();
-      const reverse=time<oldest;
-      const rewind=ease((time-impact-.17)/(oldest-impact-.17));
-      const forward=clamp((time-oldest)/(finish-oldest));
-      const progress=reverse?1-rewind:forward**1.48;
-      const month=Math.round(mix(startMonth,endMonth,progress));
-      const date=stamp(month);
-      const flash=clamp((time-impact)*2.7),done=ease((time-finish)/.62);
-      const vintage=rewind*(1-progress);
-      ctx.clearRect(0,0,width,height);
       ctx.save();
-      if(vintage>0) {
-        ctx.globalAlpha=vintage;
-        rect(0,header,width,height-header,'#c6863936');
-        for(let y=header;y<height;y+=5) rect(0,y,width,1,'#70411412');
-        ctx.globalAlpha=1;
+      ctx.translate(-7+i*3,1-i*.8);ctx.rotate(.24+kick*.6+i*.14);
+      ctx.beginPath();ctx.roundRect(-1.6,0,3.2,6+i,1.6);
+      ctx.lineWidth=2.6;ctx.strokeStyle=navy;ctx.stroke();
+      ctx.lineWidth=1.3;ctx.strokeStyle=[gold,paper,orange][i];ctx.stroke();
+      ctx.restore();
+    }
+    const handX=-9-11*wave+gesture*3,handY=-1-20*wave;
+    limb([[-10,-11],[-16,-6-wave*4],[handX,handY]],skin,3.5);
+    limb([[-10,-12],[-13,-9]],shirt,5);
+    disc(ctx,handX,handY,2.5,skin);
+
+    // Open profile beneath a vented orange climbing helmet.
+    ctx.translate(-8,-23+kick);
+    ctx.rotate(.1+kick*.22-gesture*.08);
+    disc(ctx,-1,0,7.8,navy);
+    disc(ctx,-2,1,6.5,hair);
+    disc(ctx,-6,4,2.8,hair);
+    ctx.beginPath();
+    ctx.moveTo(-3,-3);ctx.lineTo(6,-3);ctx.lineTo(6.5,1);
+    ctx.lineTo(8.5,3);ctx.lineTo(6.5,3.6);
+    ctx.quadraticCurveTo(6,10,-1,7);ctx.lineTo(-4,3);ctx.closePath();
+    ctx.lineWidth=1.3;ctx.strokeStyle=navy;ctx.stroke();ctx.fillStyle=skin;ctx.fill();
+    path(ctx,[[-4,-1],[-2,4],[1,7]],navy,1.3);
+    disc(ctx,-3,2,2,skin);disc(ctx,4,1,1,navy);
+    path(ctx,[[3,4.5],[4,5],[5.5,4.5]],hair,.9);
+    ctx.beginPath();
+    ctx.moveTo(-9,1);ctx.bezierCurveTo(-11,-12,6,-13,8,-3);
+    ctx.lineTo(9,-1.5);ctx.lineTo(-3,-1);ctx.lineTo(-7,1);ctx.closePath();
+    ctx.lineWidth=1.5;ctx.strokeStyle=navy;ctx.stroke();ctx.fillStyle=orange;ctx.fill();
+    path(ctx,[[-6,-5],[-3,-7],[0,-7.5]],gold,1.4);
+    for(const x of [-4,0]) path(ctx,[[x,-3.5],[x+1,-5]],navy,1.4);
+  }
+
+  let frame,timer,active;
+  function stop() {
+    cancelAnimationFrame(frame);clearTimeout(timer);
+    canvas.remove();
+    section.classList.remove('descending');
+    active?.classList.remove('belay');
+    active=null;
+  }
+  function highlight(row) {
+    if(active===row) return;
+    active?.classList.remove('belay');
+    active=row;
+    row.classList.add('belay');
+  }
+  document.addEventListener('visibilitychange',stop);
+  $('#milestones').addEventListener('change',stop);
+  for(const event of ['wheel','pointerdown','keydown']) {
+    window.addEventListener(event,()=>{if(canvas.isConnected) stop();},{passive:true});
+  }
+  return button=>{
+    stop();
+    const still=!!$('.still'),rows=all('article:not([hidden])',timeline);
+    const width=document.documentElement.clientWidth,header=$('header').offsetHeight;
+    const dot=button.getBoundingClientRect(),line=timeline.getBoundingClientRect();
+    const startScroll=scrollY,sx=dot.left+dot.width*.63,sy=dot.top+dot.height*.77;
+    const x=line.left+.5,stacked=sx>x;
+    const scale=Math.min(1.2,(x-2)/27,parseFloat(getComputedStyle(timeline).paddingLeft)/27);
+    const swing=Math.max(0,Math.min(40,x-28*scale,stacked?14:x-sx-44));
+    // Use layout offsets so the entrance animation can't move a rope anchor.
+    const pin=$('.beacon',timeline);
+    const offset=pin.offsetTop+pin.offsetHeight/2;
+    const stops=rows.map(row=>line.top+startScroll+row.offsetTop-rows[0].offsetTop+offset);
+    const last=stops.length-1;
+    const left=Math.max(0,Math.floor(Math.min(x-86,sx-18)));
+    const w=Math.ceil(Math.max(x+36,sx+18)-left),h=Math.max(innerHeight,screen.height);
+    const dpr=Math.min(2,devicePixelRatio);
+    canvas.width=Math.ceil(w*dpr);canvas.height=Math.ceil(h*dpr);
+    Object.assign(canvas.style,{left:`${left}px`,width:`${w}px`,height:`${h}px`});
+    ctx.setTransform(dpr,0,0,dpr,-left*dpr,0);
+    ctx.lineCap='round';ctx.lineJoin='round';
+    section.append(canvas);
+    if(!still) section.classList.add('descending');
+
+    // Work in document coordinates, following only as far as the next stop
+    // needs. A repeated visit from the sticky heading starts at the nearest pin.
+    const focus=header+(innerHeight-header)*.38;
+    const first=Math.min(last,stops.filter(y=>y<startScroll+header+24).length);
+    const launch=stacked?1.05:.75;
+    const pause=rows.length>4?.42:.64;
+    const arrivals=[launch];
+    for(let i=first+1;i<=last;i++) {
+      arrivals.push(arrivals.at(-1)+pause+.63+(stops[i]-stops[i-1])/600);
+    }
+    const finish=arrivals.at(-1),start=performance.now();
+    let expectedScroll=startScroll;
+    function draw(now) {
+      const t=still?launch:Math.max(0,(now-start)/1000);
+      if(t>finish+1.45 || width!==document.documentElement.clientWidth ||
+         Math.abs(scrollY-expectedScroll)>2 || $('dialog[open]')) return stop();
+      const index=arrivals.findLastIndex(a=>a<=t);
+      const i=first+Math.max(0,index),next=Math.min(i+1,last);
+      const elapsed=t-arrivals[Math.max(0,index)];
+      const drop=index<0 || i===last?0:clamp((elapsed-pause)/(arrivals[index+1]-arrivals[index]-pause));
+      const kick=Math.sin(drop*Math.PI),land=clamp(elapsed/.38);
+      const bounce=7*Math.sin(land*tau)*(1-land);
+      const y=mix(stops[i],stops[next],ease(drop))+bounce;
+      const u=clamp(t/launch),fly=ease(u);
+      const fade=1-ease((t-finish-1.05)/.4);
+      if(!still) {
+        const camera=mix(stops[i],stops[next],ease(drop))-focus;
+        const goal=Math.max(Math.min(startScroll,stops[first]-header-32),camera);
+        window.scrollTo({top:mix(startScroll,goal,fly),behavior:'instant'});
+        expectedScroll=scrollY;
       }
-      ctx.translate(left,top);ctx.scale(zoom,zoom);
-      // Only the painted date changes. The real dates, links and layout stay
-      // in place while entries disappear and resolve oldest-first.
-      visible.forEach(({el,label},i)=>{
-        const order=(visible.length-1-i)/Math.max(1,visible.length-1);
-        const reveal=ease((progress-order*.89)*10);
-        const dim=ease(time*2)*(reverse?1:1-reveal);
-        el.style.setProperty('--exposure',1-dim*.91);
-        if(time>impact && (reverse || reveal<1)) {
-          const scrambled=date.split('').map((char,j)=>char!==' ' && (j+Math.floor(time*14))%4===0?'#':char).join('');
-          if(label.dataset.roll!==scrambled) label.dataset.roll=scrambled;
-        } else delete label.dataset.roll;
-      });
-      if(time<impact+.45) {
-        ctx.save();ctx.globalAlpha=1-ease((time-impact)/.45);
-        contraption(time,sx,sy);
-        ctx.restore();
-      }
-      if(time>=impact) {
-        const shock=clamp((time-impact)/.63);
-        if(shock<1) {
-          for(let j=0;j<30;j++) {
-            const a=j*tau/30,r=shock*(145+(j%5)*33);
-            path(ctx,[[148+Math.cos(a)*r,299+Math.sin(a)*r],
-              [148+Math.cos(a)*(r+35*(1-shock)),299+Math.sin(a)*(r+35*(1-shock))]],
-              j%2?orange:brass,4*(1-shock));
-          }
+      if(index>=0) highlight(rows[i]);
+      ctx.clearRect(left,0,w,h);
+      ctx.save();
+      ctx.globalAlpha=fade;
+      const cy=y-scrollY;
+      const grip=x-swing*kick;
+      if(index>=0) {
+        const rope=[[x,stops[first]-scrollY],[x,stops[i]-scrollY],[grip,cy+19*scale],
+          [x,Math.max(cy+20*scale,stops[next]-scrollY)]];
+        path(ctx,rope,orange,2.5);
+        ctx.setLineDash([2,6]);path(ctx,rope,gold,1.3);ctx.setLineDash([]);
+        for(let j=first;j<=i;j++) {
+          const py=stops[j]-scrollY;
+          if(py<0) continue;
+          disc(ctx,x,py,6,navy);disc(ctx,x,py,4,orange);disc(ctx,x,py,1.8,paper);
         }
-        const grow=ease(flash),dock=ease(forward*3.5);
-        const px=mix(mix(148,270,grow),sx,dock),py=mix(mix(299,180,grow),sy,dock);
-        const size=grow*(1-dock)+dock*(1-done)*.24;
-        ctx.save();ctx.translate(px,py);ctx.scale(size,size);
-        clock(tau*(progress*5+.12),date,reverse);
-        ctx.restore();
-        if(!reverse) {
-          const step=progress*(rows.length-1);
-          const idx=rows.length-1-Math.floor(step);
-          const y=mix(rows[idx],rows[Math.max(0,idx-1)],step%1);
-          const x=(line.left-left)/zoom;
-          ctx.globalAlpha=1-done;
-          path(ctx,[[x,rows.at(-1)],[x,y]],orange,3);
-          ball(x,y,9);
-          ctx.globalAlpha=1;
+        if(land<1 && !still) {
+          ctx.globalAlpha=1-land;
+          ctx.beginPath();ctx.arc(x,stops[i]-scrollY,7+land*14,0,tau);
+          ctx.strokeStyle=orange;ctx.lineWidth=2;ctx.stroke();
         }
-        const caption=entries.find(entry=>monthIndex(entry)<=month).name;
-        ctx.globalAlpha=grow*(1-dock);
-        text(caption,270,373,19,$('.night')?paper:navy);
-        ctx.globalAlpha=1;
-        if(done>0) ball(sx,sy,6*done);
       }
       ctx.restore();
-      if(still) timer=setTimeout(reset,1750);
-      else frame=requestAnimationFrame(render);
+      // On phones take the dot across the heading first, then down the
+      // empty left margin, avoiding the milestone switch and CV link.
+      const px=mix(sx,grip,stacked?ease(u*2):fly);
+      const py=mix(sy,cy,stacked?ease((u-.5)*2):fly)-Math.sin(u*Math.PI)*32;
+      const unfold=ease((u-.57)/.43);
+      if(unfold<1) disc(ctx,px,py,5+unfold*4,orange);
+      if(unfold>0) {
+        ctx.save();ctx.translate(px,py);ctx.scale(scale*unfold*fade,scale*unfold*fade);
+        ctx.translate(-5,20);ctx.rotate(-kick*.23);
+        climber(t,kick,i===last?ease(elapsed*4):0);
+        ctx.restore();
+      }
+      if(still) timer=setTimeout(stop,1800);
+      else frame=requestAnimationFrame(draw);
     }
-    render(started);
+    draw(start);
   };
 }
 
 function languageFlip(button) {
-  const skills=$('#skills'),pills=all('li',skills);
+  const pills=all('#skills li');
   const english=pills.map(pill=>pill.textContent);
+  const labels=pills.map(pill=>{
+    const slot=document.createElement('span'),label=document.createElement('span');
+    label.textContent=pill.textContent;
+    slot.append(label);
+    pill.replaceChildren(slot);
+    return label;
+  });
   button.title='Flip skills through Spanish, Japanese and English';
   button.setAttribute('aria-controls','skills');
   button.onclick=async()=>{
     if(button.hasAttribute('aria-busy')) return;
     button.setAttribute('aria-busy','true');
     const still=!!$('.still');
-    const edge='perspective(240px) rotateX(90deg)';
-    const flip=(from,to)=>Promise.all(pills.map(pill=>
-      pill.animate({transform:[from,to]},{duration:190,easing:'ease-in-out'}).finished
+    const flip=(from,to)=>Promise.all(labels.map(label=>
+      label.animate({rotate:[`x ${from}deg`,`x ${to}deg`]},{duration:85,easing:'ease-in-out'}).finished
     ));
+    const widths=labels.map(label=>label.getBoundingClientRect().width);
+    labels.forEach((label,i)=>label.parentElement.style.width=`${widths[i]}px`);
     for(const lang of ['es','ja','en']) {
-      if(!still) await flip('none',edge);
-      skills.lang=lang;
-      pills.forEach((pill,i)=>pill.textContent=pill.dataset[lang] ?? english[i]);
-      if(!still) await flip(edge.replace('90','-90'),'none');
-      if(lang!=='en') await new Promise(resolve=>setTimeout(resolve,2200));
+      if(!still) await flip(0,90);
+      labels.forEach((label,i)=>{
+        label.lang=lang;
+        label.textContent=pills[i].dataset[lang] ?? english[i];
+        label.style.transform='';
+      });
+      const scales=labels.map((label,i)=>Math.min(1,widths[i]/label.getBoundingClientRect().width));
+      labels.forEach((label,i)=>label.style.transform=`scaleX(${scales[i]})`);
+      if(!still) await flip(-90,0);
+      if(lang!=='en') await new Promise(resolve=>setTimeout(resolve,550));
     }
-    skills.removeAttribute('lang');
+    labels.forEach(label=>{
+      label.removeAttribute('lang');
+      label.parentElement.style.width=label.style.transform='';
+    });
     button.removeAttribute('aria-busy');
   };
 }
@@ -2010,12 +1948,12 @@ function punctuation(chord) {
       tag.title=kind;
     }
   }
-  const drive=projectDrive(), rewind=timeMachine();
+  const drive=projectDrive(), descend=abseil();
   const actions=[
     ['.logo','Launch a miniature solar system','orbit'],
     ['#name','Play all 12 notes together','chord'],
     ['#work','Race from IBM SHUmachers to Sheffield Collisions','projects'],
-    ['#experience','Start a chain reaction and rewind time','timeline'],
+    ['#experience','Abseil down the experience timeline','timeline'],
     ['#about','Connect the skills','skills'],
     ['#credentials','Draw a constellation','stars'],
     ['#contact','Launch a paper plane','plane'],
@@ -2053,7 +1991,7 @@ function punctuation(chord) {
       clear();
       if(effect==='chord') return chord(button);
       if(effect==='projects') return drive(button);
-      if(effect==='timeline') return rewind(button);
+      if(effect==='timeline') return descend(button);
       play(button,effect);
     };
   }

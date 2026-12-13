@@ -157,7 +157,8 @@ small { display: block; color: var(--body); margin-bottom: .5rem; }
 .skill-key > *::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--kind); margin-right: 6px; }
 .skill-key button { padding-block: 7px; margin-block: -7px; }
 .skill-key button:is(:hover,:focus-visible,[aria-busy=true])::before { box-shadow: 0 0 0 4px #e6683333; }
-#skills li:lang(ja) { font-family: "Yu Gothic", "Hiragino Sans", sans-serif; }
+#skills li > span { display: flex; justify-content: center; white-space: nowrap; line-height: 1.3; }
+#skills li span:lang(ja) { font-family: "Yu Gothic", "Hiragino Sans", sans-serif; }
 #skills li { border-color: var(--kind); background: color-mix(in srgb,var(--kind) 10%,transparent); padding-left: 1.4rem; position: relative; }
 #skills li::before { content: ""; position: absolute; width: 6px; height: 6px; top: calc(50% - 3px); left: 8px; border-radius: 50%; background: var(--kind); }
 .principles { margin-top: 5rem; }
@@ -479,12 +480,11 @@ dialog .discovery { position: sticky; margin: 1rem auto 0; left: auto; translate
 @keyframes breaktime { 0%,100% { scale: 0; } 14%,80% { scale: 1; } 30%,60% { rotate: 8deg; } 45% { rotate: -7deg; } }
 #flight canvas:not(.dot-stage) { width: 100%; display: block; margin-block: 1.2rem; border-radius: 14px; touch-action: none; user-select: none; }
 #flight output { font: 500 .85rem var(--mono); }
-#experience.winding .dot { color: transparent; }
-#experience.winding .dot::after { box-shadow: none; }
-#experience.winding .timeline article { opacity: var(--exposure,1); }
-#experience.winding .timeline small[data-roll] { position: relative; color: transparent; }
-#experience.winding .timeline small[data-roll]::after { content: attr(data-roll); position: absolute; inset: 0; color: var(--orange); }
-.clockwork { position: fixed; inset: 0; z-index: 4; pointer-events: none; width: 100%; height: 100%; }
+#experience.descending .career .dot { color: transparent; }
+#experience.descending .career .dot::after { box-shadow: none; }
+.timeline .belay small { color: #b73b13; }
+.night .timeline .belay small { color: #ff9769; }
+.abseil { position: fixed; top: 0; z-index: 4; pointer-events: none; }
 @media (max-width:680px) {
   .visitor { translate: -50% -135px; }
   .beam { height: 140px; }
