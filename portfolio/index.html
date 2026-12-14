@@ -159,8 +159,8 @@
             </button>
             <div id="records" role="group" aria-label="Choose music to play" hidden></div>
           </div>
-          <button class="piano" aria-pressed="false" aria-label="Play name as piano" title="Enable piano · Hover or tap the letters">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg>
+          <button class="piano" aria-pressed="true" aria-label="Site sound" title="Mute all sounds">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/><path class="slash" d="M3 3l18 18"/></svg>
           </button>
         </div>
         <h1 id="name">George<br>Pedder<span>.</span></h1>
@@ -323,11 +323,24 @@
       <form id="message" action="https://formspree.io/f/mlgvenje" method="post" data-key="6Lcvpu8sAAAAAGnxYjrUDtwPxqSLGoSo41uM73bs">
         <label>Name<input name="name" autocomplete="name" required placeholder="Your name"></label>
         <label>Email<input type="email" name="email" autocomplete="email" required placeholder="you@example.com"></label>
-        <label>Message<textarea name="message" required placeholder="What are you working on?" rows="3"></textarea></label>
+        <div class="composer">
+          <label for="draft">Message</label>
+          <div class="editor">
+            <div class="editor-bar" hidden>
+              <div class="editor-modes" role="group" aria-label="Message view">
+                <button type="button" aria-pressed="true" aria-controls="draft">Write</button>
+                <button type="button" aria-pressed="false" aria-controls="draft-preview">Preview</button>
+              </div>
+              <div class="formatting" role="group" aria-label="Markdown formatting"></div>
+            </div>
+            <textarea id="draft" name="message" required placeholder="What are you working on?" rows="4"></textarea>
+            <div id="draft-preview" role="region" aria-label="Message preview" hidden></div>
+          </div>
+        </div>
         <input type="text" name="_gotcha" hidden tabindex="-1" autocomplete="off">
         <input type="hidden" name="_subject" value="New portfolio message — georgp23.github.io">
         <p>Protected by reCAPTCHA. Google’s <a href="https://policies.google.com/privacy">Privacy Policy</a> and <a href="https://policies.google.com/terms">Terms of Service</a> apply.</p>
-        <button class="button">Send message <svg class="up"><use href="#arrow"/></svg></button>
+        <button class="button" type="submit">Send message <svg class="up"><use href="#arrow"/></svg></button>
         <output aria-live="polite"></output>
       </form>
     </div>

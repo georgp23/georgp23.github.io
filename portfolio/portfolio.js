@@ -356,7 +356,7 @@ function weather(controls) {
 }
 
 const AudioEngine=window.AudioContext || window.webkitAudioContext;
-let soundContext,master,space,spaceAmount=0;
+let soundContext,master,space,spaceAmount=0,siteVolume,muted=false;
 function instrumentAudio() {
   if(!soundContext) {
     soundContext=new AudioEngine();
@@ -364,7 +364,9 @@ function instrumentAudio() {
     master.threshold.value=-14;
     master.ratio.value=5;
     master.attack.value=.003;
-    master.connect(soundContext.destination);
+    siteVolume=soundContext.createGain();
+    siteVolume.gain.value=muted?0:1;
+    master.connect(siteVolume).connect(soundContext.destination);
     space=instrumentEffects(soundContext,master);
   }
   return soundContext;
@@ -1765,9 +1767,161 @@ function recommendations() {
   reset();
 }
 
+function messageEditor(form) {
+  const draft=$('#draft',form),preview=$('#draft-preview',form);
+  const bar=$('.editor-bar',form),tools=$('.formatting',bar);
+  const [write,view]=all('button',bar);
+  const formats=[
+    ['Heading','M5 5v14M19 5v14M5 12h14','## '],
+    ['Bold','M6 4h7a4 4 0 0 1 0 8H6m0-8v16h8a4 4 0 0 0 0-8h-1','**','b'],
+    ['Italic','M10 4h9M5 20h9M15 4 9 20','*','i'],
+    ['Strikethrough','M18 7c-1-5-12-5-12 0 0 2 2 3 5 3m5 4c5 5-7 9-11 3M3 12h18','~~'],
+    ['Quote','M4 5v14M9 8h11M9 12h11M9 16h7','> '],
+    ['Code','m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16','`'],
+    ['Link','M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2','[','k'],
+    ['Bulleted list','M4 6h.5M4 12h.5M4 18h.5M9 6h12M9 12h12M9 18h12','- '],
+    ['Numbered list','M3 5l2-1v6M3 15c0-3 5-3 3 0l-3 4h4M10 7h11M10 16h11','1. '],
+    ['Task list','M3 5h6v6H3zM3 15l2 2 4-4M13 8h8M13 16h8','- [ ] ']
+  ];
+  function fit() {
+    if(draft.hidden || CSS.supports('field-sizing','content')) return;
+    draft.style.height='auto';
+    draft.style.height=`${draft.scrollHeight}px`;
+  }
+  if(!CSS.supports('field-sizing','content')) {
+    draft.addEventListener('input',fit);
+    window.addEventListener('resize',fit);
+  }
+  function insert(start,end,replacement) {
+    draft.setSelectionRange(start,end);
+    // Native insertion keeps toolbar edits in the browser's undo history.
+    // WebKit also deletes the preceding newline on an empty insertText.
+    if(!replacement || !document.execCommand('insertText',false,replacement)) draft.setRangeText(replacement,start,end,'end');
+    fit();
+  }
+  function format(mark) {
+    let {value,selectionStart:start,selectionEnd:end}=draft;
+    let text=value.slice(start,end),replacement,offset=0,length;
+    if(mark.endsWith(' ')) {
+      // Apply block commands to whole lines, excluding a trailing newline.
+      start=value.slice(0,start).lastIndexOf('\n')+1;
+      if(end>start && value[end-1]==='\n') end--;
+      const next=value.indexOf('\n',end);
+      end=next<0?value.length:next;
+      const lines=value.slice(start,end).split('\n');
+      const prefix=i=>mark==='1. '?`${i+1}. `:mark;
+      const remove=lines.every((line,i)=>line.startsWith(prefix(i)));
+      replacement=lines.map((line,i)=>remove?line.slice(prefix(i).length):prefix(i)+line).join('\n');
+      if(lines.length===1 && !remove) offset=mark.length;
+    } else if(mark==='[') {
+      const url=/^https?:\/\/\S+$/i.test(text);
+      const label=url?'link text':text||'link text';
+      replacement=`[${label}](${url?text:'https://'})`;
+      offset=text && !url?label.length+3:1;
+      length=text && !url?8:label.length;
+    } else {
+      const block=mark==='`' && text.includes('\n');
+      const open=block?'```\n':mark,close=block?'\n```':mark;
+      if(value.slice(0,start).endsWith(open) && value.startsWith(close,end)) {
+        start-=open.length;
+        end+=close.length;
+        replacement=text;
+      } else {
+        replacement=open+text+close;
+        offset=open.length;
+        length=text.length;
+      }
+    }
+    draft.focus({preventScroll:true});
+    insert(start,end,replacement);
+    draft.setSelectionRange(start+offset,start+offset+(length??replacement.length-offset));
+  }
+  for(const [name,path,mark,key] of formats) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.title=key?`${name} (Ctrl/⌘+${key.toUpperCase()})`:name;
+    button.setAttribute('aria-label',name);
+    button.innerHTML=`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}" stroke-width="${mark==='**'?3:2}"/></svg>`;
+    button.onmousedown=e=>e.preventDefault();
+    button.onclick=()=>format(mark);
+    tools.append(button);
+  }
+  draft.addEventListener('keydown',e=>{
+    if(e.isComposing) return;
+    // Continue lists on Enter. A second Enter on an empty item ends the list.
+    if(e.key==='Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const {value,selectionStart:at,selectionEnd:end}=draft;
+      if(at!==end || (value[at] && value[at]!=='\n')) return;
+      const line=value.slice(0,at).split('\n').pop();
+      const item=line.match(/^(\s*)([-+*] (?:\[[ xX]\] )?|(\d+)\. )(.*)$/);
+      if(!item) return;
+      e.preventDefault();
+      const [,indent,marker,number,body]=item;
+      const next=number?`${Number(number)+1}. `:marker.replace(/\[x\]/i,'[ ]');
+      if(body.trim()) insert(at,at,`\n${indent}${next}`);
+      else insert(at-line.length,at,'');
+      return;
+    }
+    if(!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    const item=formats.find(f=>f[3]===e.key.toLowerCase());
+    if(item) {
+      e.preventDefault();
+      format(item[2]);
+    }
+  });
+  let markdown;
+  function mode(reading) {
+    draft.hidden=tools.hidden=reading;
+    preview.hidden=!reading;
+    write.setAttribute('aria-pressed',String(!reading));
+    view.setAttribute('aria-pressed',String(reading));
+    fit();
+  }
+  function edit() {
+    mode(false);
+    draft.focus({preventScroll:true});
+  }
+  write.onclick=edit;
+  $('label[for="draft"]',form).onclick=edit;
+  draft.addEventListener('invalid',()=>mode(false));
+  view.onclick=async()=>{
+    mode(true);
+    preview.textContent='Nothing to preview yet.';
+    if(!draft.value.trim()) return;
+    preview.textContent=draft.value;
+    try {
+      // Load only on demand. Keep raw HTML inert and never fetch remote images.
+      if(!markdown) {
+        const {default:Markdown}=await import('./vendor/markdown-it.min.js');
+        markdown=new Markdown({html:false,breaks:true}).disable('image');
+      }
+      if(preview.hidden) return;
+      preview.innerHTML=markdown.render(draft.value);
+      for(const link of all('a',preview)) {
+        link.target='_blank';
+        link.rel='noopener noreferrer';
+      }
+      for(const item of all('li',preview)) {
+        const node=(item.querySelector(':scope > p')||item).firstChild;
+        if(node?.nodeType===Node.TEXT_NODE) node.data=node.data.replace(/^\[([ xX])\] /,(_,x)=>x===' '?'☐ ':'☑ ');
+      }
+    } catch {
+      preview.textContent=draft.value;
+    }
+  };
+  form.addEventListener('reset',()=>{
+    preview.replaceChildren();
+    mode(false);
+    requestAnimationFrame(fit);
+  });
+  bar.hidden=false;
+  fit();
+}
+
 function contact() {
   const form = $('#message');
-  const button = $('button',form);
+  const button = $('[type="submit"]',form);
+  messageEditor(form);
   const status = $('output',form);
   const key = form.dataset.key;
   let ready;
@@ -1795,7 +1949,8 @@ function contact() {
       }
       const response = await fetch(form.action,{method:'POST',body:data,headers:{Accept:'application/json'}});
       if (!response.ok) throw new Error('Message rejected');
-      form.reset();
+      // Preserve edits made while the request was in flight.
+      if(['name','email','message'].every(key=>form.elements.namedItem(key).value===data.get(key))) form.reset();
       status.value = 'Message sent. I’ll get back to you soon!';
     } catch {
       status.value = 'Could not send your message. Please retry or contact me on LinkedIn.';
@@ -2649,6 +2804,50 @@ function beatBot(bpm) {
   return {draw,stop,hit,finish,fetchRecord,cancelFetch};
 }
 
+function soundControls(toggle) {
+  if(!AudioEngine) {
+    toggle.hidden=true;
+    return;
+  }
+  // Leave the original in the layout: the piano waveform uses its offsets.
+  const header=$('header'),dock=toggle.cloneNode(true);
+  dock.hidden=true;
+  $('.theme',header).before(dock);
+  let observer;
+  function observe() {
+    observer?.disconnect();
+    observer=new IntersectionObserver(([entry])=>{
+      const docked=!entry.isIntersecting && entry.boundingClientRect.top<header.offsetHeight;
+      const focused=document.activeElement===(docked?toggle:dock);
+      dock.hidden=!docked;
+      toggle.style.visibility=docked?'hidden':'';
+      if(focused) (docked?dock:toggle).focus({preventScroll:true});
+    },{rootMargin:`-${header.offsetHeight}px 0px 0px 0px`});
+    observer.observe(toggle);
+  }
+  new ResizeObserver(observe).observe(header);
+  for(const button of [toggle,dock]) {
+    // A volume adjustment shouldn't interrupt a guided camera move.
+    for(const event of ['pointerdown','touchstart','keydown']) {
+      button.addEventListener(event,e=>{
+        if(event!=='keydown' || e.key===' ' || e.key==='Enter') e.stopPropagation();
+      },{passive:true});
+    }
+    button.onclick=()=>{
+      muted=!muted;
+      if(!muted) {
+        const audio=instrumentAudio();
+        if(audio.state!=='running') audio.resume().catch(()=>{});
+      }
+      if(siteVolume) siteVolume.gain.setTargetAtTime(muted?0:1,soundContext.currentTime,.008);
+      for(const control of [toggle,dock]) {
+        control.setAttribute('aria-pressed',String(!muted));
+        control.title=muted?'Unmute all sounds':'Mute all sounds';
+      }
+    };
+  }
+}
+
 function piano(title) {
   const glideSeconds=.23;
   const toggle=$('.piano'), keys=all('i',title),hero=title.closest('.hero');
@@ -2700,18 +2899,16 @@ function piano(title) {
       waveLayout=null;
     }
   }
-  let audio,muted=false,previous;
+  let audio,previous;
   const inks=['#ff612a','#ffb343','#42baca'];
-  toggle.hidden=!AudioEngine;
+  soundControls(toggle);
   function enable(hover=false) {
-    if(!AudioEngine || muted) return;
+    if(!AudioEngine) return;
     audio ??= instrumentAudio();
     if(audio.state!=='running') {
       if(hover && !navigator.userActivation?.hasBeenActive) return;
       audio.resume().catch(()=>{});
     }
-    toggle.setAttribute('aria-pressed','true');
-    toggle.title='Mute piano';
   }
   function highlight(letters) {
     if($('.still') || $('dialog[open]')) return;
@@ -2909,7 +3106,7 @@ function piano(title) {
     group.set(i,voice);
     if(held) keys[i].ariaPressed='true';
     else if(!bending) voice.timer=setTimeout(()=>{release(i,accents);sync();},1800);
-    if(!audio || muted || toggle.getAttribute('aria-pressed')!=='true') return;
+    if(!audio) return;
     voice.bus=audio.createGain();
     voice.bus.connect(space.input);
     const hz=frequencies[i],volume=dot ? .21 : velocity;
@@ -2934,7 +3131,7 @@ function piano(title) {
     }
   }
   function preview(i) {
-    if(i<0 || accents.size>1 || muted || drag) return;
+    if(i<0 || accents.size>1 || drag) return;
     clearAccents();
     highlight([keys[i]]);
     sound(i,false,audio?.currentTime ?? 0);
@@ -2942,7 +3139,6 @@ function piano(title) {
   }
   function latch(i) {
     if(stopSong) silence();
-    if(muted) muted=false;
     enable();
     if(maker?.open) return maker.note(i);
     clearAccents();
@@ -2981,16 +3177,6 @@ function piano(title) {
     const key=document.elementFromPoint(e.clientX,e.clientY);
     if(key!==previous) preview(keys.indexOf(key));
     previous=key;
-  };
-  toggle.onclick=()=>{
-    muted=toggle.getAttribute('aria-pressed')==='true';
-    if(muted) {
-      silence();
-      toggle.setAttribute('aria-pressed','false');
-      toggle.title='Enable piano · Hover or tap the letters';
-    } else {
-      enable();preview(4);
-    }
   };
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape') return;
@@ -3143,7 +3329,6 @@ function piano(title) {
       silence();
       const score=current();
       if(!score) return;
-      muted=false;
       enable();
       if(score.bars && !arrangements.has(score)) {
         arrangements.set(score,score.bars.map(row=>arrange(score,row)));
@@ -3353,7 +3538,7 @@ function piano(title) {
       if(playing && drag?.recording) tune(spaceAmount,bend);
       else moveDot(beat.space,beat.cents);
       hold(beat,when);
-      if(!muted) for(const drum of beat.drums) playLandscapeHit(drum,0,when);
+      for(const drum of beat.drums) playLandscapeHit(drum,0,when);
     }
     function pick() {
       const beat=beats[selected];
@@ -3417,7 +3602,6 @@ function piano(title) {
     play.onclick=()=>{
       if(playing) return silence();
       silence();
-      muted=false;
       enable();
       playing=true;
       space.tempo(bpm());
@@ -3710,7 +3894,7 @@ function piano(title) {
   }
   function bumper(i) {
     enable();
-    if(audio && !muted && i!==undefined) sound(i,false,audio.currentTime,null,false,null,.42);
+    if(audio && i!==undefined) sound(i,false,audio.currentTime,null,false,null,.42);
   }
   return {bind,burst,bumper};
 }
@@ -4986,13 +5170,107 @@ function skillPinball(chord,colors) {
   const keys=['ArrowLeft','ArrowRight'],radius=7;
   const bats=[1,-1].map(dir=>({dir,lift:0,rising:false,held:false}));
   let frame,button,targets,w,h,ball,points,last,start,playing;
+  let flight,wind;
+  function stopWind() {
+    wind?.stop();
+    wind=null;
+  }
+  function breeze(speed) {
+    if(document.hidden || !playing) return stopWind();
+    if(!wind) {
+      const mix=motionAudio();
+      if(!mix) return;
+      const {volume}=mix.layer(mix.air,0,mix.start,1,true);
+      const gust=mix.filter('lowpass',400,-3);
+      volume.connect(mix.filter('highpass',170,.6)).connect(gust).connect(mix.pan);
+      wind={gain:volume.gain,tone:gust.frequency,stop:mix.stop,audio:mix.audio};
+    }
+    const v=Math.min(1,speed/1650),now=wind.audio.currentTime;
+    wind.gain.setTargetAtTime(.125*v,now,.045);
+    wind.tone.setTargetAtTime(380+1250*v,now,.06);
+  }
+  function releaseCamera() {
+    if(flight) flight.follow=false;
+  }
+  function endThrow() {
+    flight?.marble.remove();
+    flight=null;
+    for(const event of ['wheel','touchstart','pointerdown','keydown']) window.removeEventListener(event,releaseCamera);
+  }
+  function toss(origin) {
+    const box=canvas.getBoundingClientRect(),bottom=controls.getBoundingClientRect().bottom;
+    const header=$('header').offsetHeight;
+    const dx=origin.left+origin.width*.63-box.left-ball.x;
+    const dy=origin.top+origin.height*.77-box.top-ball.y;
+    // A constant-gravity throw, with its apex above both endpoints.
+    const rise=Math.min(115,innerHeight*.13)+Math.max(0,dy);
+    const arc=Math.sqrt(rise)+Math.sqrt(rise-dy),peak=Math.sqrt(rise)/arc;
+    const duration=Math.max(.8,Math.min(1.35,arc/34));
+    const marble=document.createElement('div');
+    marble.style.cssText=`position:absolute;left:${ball.x-7}px;top:0;width:14px;height:14px;border-radius:50%;background:var(--orange);pointer-events:none`;
+    // Sample the same parabola behind the marble so the slipstream bends
+    // around the apex instead of rotating like a rigid set of speed lines.
+    const wake=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    wake.setAttribute('aria-hidden','true');
+    wake.style.cssText='position:absolute;inset:0;width:14px;height:14px;overflow:visible;fill:none;stroke-linecap:round';
+    const streaks=[-1,1,-2,2].map((side,i)=>{
+      const line=document.createElementNS(wake.namespaceURI,'path');
+      line.setAttribute('stroke',i<2?'var(--orange)':'var(--ink)');
+      line.setAttribute('stroke-width',i<2?1.7:1.15);
+      wake.append(line);
+      return {line,side};
+    });
+    marble.append(wake);
+    board.append(marble);
+    // Frame the whole board when it fits, favouring the paddles on short screens.
+    const room=innerHeight-header-(bottom-box.top);
+    const from=scrollY,to=from+box.top-header-Math.min(room/2,room-16);
+    const high=Math.max(0,from-rise*.75-Math.max(0,header+70-origin.top));
+    flight={marble,follow:true,duration,draw(t) {
+      const offset=arc*(t-peak);
+      marble.style.transform=`translate(${dx*(1-t)}px,${dy-rise+offset*offset}px)`;
+      if(this.follow) {
+        const u=t<peak?t/peak:(t-peak)/(1-peak);
+        // Follow the accelerating fall, easing out only near the landing.
+        const fall=u*u*(1.125-.125*u**16);
+        const top=t<peak?from+(high-from)*u*(2-u):high+(to-high)*fall;
+        window.scrollTo({top,behavior:'instant'});
+      }
+      const speed=Math.hypot(dx,2*arc*offset)/duration;
+      breeze(speed);
+      const rush=Math.min(1,speed/1400);
+      wake.style.opacity=Math.min(1,t*12,(1-t)*14)*(.35+.65*rush);
+      streaks.forEach(({line,side},i)=>{
+        const phase=(t*duration*4+i*.37)%1;
+        const gap=9+phase*(12+24*rush);
+        const length=(i<2?76:46)*(.25+.75*rush);
+        let d='';
+        for(let j=0;j<=8;j++) {
+          const u=j/8,lag=(gap+length*u)/Math.max(1,speed*duration);
+          if(lag>t || lag*duration>.14) break;
+          const vy=2*arc*arc*(t-lag-peak);
+          const spread=side*(5+4*u+2*Math.sin(u*Math.PI))/(Math.hypot(dx,vy)||1);
+          const x=7+dx*lag+vy*spread;
+          const y=7+lag*(arc*arc*lag-2*arc*offset)+dx*spread;
+          d+=`${j?'L':'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+        }
+        line.setAttribute('d',d);
+        line.style.opacity=(i<2?.68:.35)*Math.sin(Math.PI*phase);
+      });
+    }};
+    for(const event of ['wheel','touchstart','pointerdown','keydown']) window.addEventListener(event,releaseCamera,{passive:true});
+    flight.draw(0);
+  }
   function reset() {
     if(!board.isConnected) return;
+    endThrow();
+    stopWind();
     cancelAnimationFrame(frame);
     observer.disconnect();
     document.removeEventListener('keydown',press);
     document.removeEventListener('keyup',release);
     window.removeEventListener('blur',release);
+    document.removeEventListener('visibilitychange',stopWind);
     board.replaceWith(skills);
     controls.remove();
     button.classList.remove('in-play');
@@ -5029,7 +5307,10 @@ function skillPinball(chord,colors) {
     el.onclick=e=>{if(!e.detail) flip(i);};
   });
   close.onclick=reset;
-  replay.onclick=launch;
+  replay.onclick=()=>{
+    launch();
+    start+=650;
+  };
   function measure() {
     const box=canvas.getBoundingClientRect(),scale=Math.min(devicePixelRatio,2);
     w=box.width;h=box.height;
@@ -5049,6 +5330,8 @@ function skillPinball(chord,colors) {
   function gravity() { return Math.min(1150,h*2.4); }
   function launch() {
     cancelAnimationFrame(frame);
+    endThrow();
+    stopWind();
     chord.bumper();
     measure();
     points=0;
@@ -5096,7 +5379,7 @@ function skillPinball(chord,colors) {
     }
   }
   function step(dt,now) {
-    if(!playing || now-start<=650) return moveFlippers(dt,false);
+    if(!playing || now<start) return moveFlippers(dt,false);
     const b=ball;
     b.vy+=gravity()*dt;
     b.x+=b.vx*dt;b.y+=b.vy*dt;
@@ -5144,13 +5427,18 @@ function skillPinball(chord,colors) {
       ctx.beginPath();ctx.arc(target.x,target.y,8+20*t,0,tau);ctx.stroke();
     }
     ctx.globalAlpha=1;
-    if(now-start<650) return;
+    if(now<start) return;
     disc(ctx,ball.x,ball.y,radius+1,ink);
     disc(ctx,ball.x,ball.y,radius,'#ff612a');
     disc(ctx,ball.x-2,ball.y-2,2,'#ffe4bf');
   }
   function tick(now) {
     if($('.still')) return reset();
+    if(flight) {
+      const t=1+(now-start)/(flight.duration*1000);
+      flight.draw(Math.max(0,Math.min(1,t)));
+      if(t>=1) endThrow();
+    }
     let dt=Math.min(.05,(now-last)/1000);
     last=now;
     while(dt>0) {
@@ -5158,6 +5446,7 @@ function skillPinball(chord,colors) {
       step(slice,now);dt-=slice;
     }
     draw(now);
+    if(now>=start) breeze(Math.hypot(ball.vx,ball.vy));
     if(playing || bats.some(bat=>bat.lift || bat.rising)) frame=requestAnimationFrame(tick);
   }
   return trigger=>{
@@ -5171,17 +5460,55 @@ function skillPinball(chord,colors) {
     document.addEventListener('keydown',press);
     document.addEventListener('keyup',release);
     window.addEventListener('blur',release);
+    document.addEventListener('visibilitychange',stopWind);
     observer.observe(board);
     launch();
-    const box=canvas.getBoundingClientRect();
-    const dx=origin.left+origin.width*.63-box.left-ball.x,dy=origin.top+origin.height*.77-box.top-ball.y;
-    const marble=document.createElement('div');
-    marble.style.cssText=`position:absolute;left:${ball.x-7}px;top:0;width:14px;height:14px;border-radius:50%;background:var(--orange);pointer-events:none`;
-    board.append(marble);
-    marble.animate([{translate:`${dx}px ${dy}px`},{translate:`${dx*.44}px ${dy*.6-80}px`},{translate:'0 0'}],
-      {duration:650,easing:'ease-in'}).onfinish=()=>marble.remove();
-    controls.scrollIntoView({block:'nearest',behavior:'smooth'});
+    toss(origin);
+    start+=flight.duration*1000;
   };
+}
+
+function planeRoute(x,y,w,u) {
+  const wave=Math.sin(u*tau*2);
+  return [x+(w-x+50)*u-Math.min(w*.29,137)*.65*wave,y-105*Math.sin(u*Math.PI)+56*wave];
+}
+
+function soundPlane(x,w,duration) {
+  const mix=motionAudio();
+  if(!mix) return;
+  const {pan,air,start,layer,filter}=mix;
+  const at=t=>start+t*duration;
+  const position=px=>Math.max(-.8,Math.min(.8,(px/w-.5)*1.6));
+  pan.pan.value=position(x);
+
+  // A brief, dry flick as each edge settles, with silence between folds.
+  const flick=soundTexture('paper-flick',.115,(t,n)=>{
+    const brush=Math.sin(Math.PI*t/.115)**2;
+    const edge=Math.exp(-(((t-.079)/.009)**2));
+    return n*(.32*brush+.76*edge);
+  });
+  const paper=filter('bandpass',3300,.85);
+  paper.connect(pan);
+  for(const [end,rate,level] of [[.17,1.08,.032],[.245,1.16,.03],[.345,.88,.04]]) {
+    layer(flick,level,at(end)-.079/rate,rate).volume.connect(paper);
+  }
+
+  const wind=layer(air,0,at(.49),1,true);
+  const gust=filter('lowpass',500,-2);
+  wind.volume.connect(filter('highpass',160,.7)).connect(gust).connect(pan);
+  // Use the same flight path as the canvas, scheduled on the audio clock.
+  for(let i=0;i<=120;i++) {
+    const u=i/120,time=at(.49+.51*u);
+    const [a,b]=planeRoute(x,0,w,u),[c,d]=planeRoute(x,0,w,u+.001);
+    const speed=Math.min(1,Math.hypot(c-a,d-b)*1000/(duration*.51*850));
+    const fade=Math.min(1,u*24,(1-u)*4);
+    const flutter=1+.09*Math.sin(tau*16*u)+.05*Math.sin(tau*29*u);
+    wind.volume.gain.linearRampToValueAtTime(.155*speed*fade*flutter,time);
+    gust.frequency.linearRampToValueAtTime(410+speed*1400,time);
+    pan.pan.linearRampToValueAtTime(position(a),time);
+  }
+  wind.source.stop(at(1));
+  return mix.stop;
 }
 
 function punctuation(chord) {
@@ -5217,8 +5544,10 @@ function punctuation(chord) {
   stage.className='dot-stage';
   stage.setAttribute('aria-hidden','true');
   const ctx=stage.getContext('2d');
-  let frame, timer,closePeek;
+  let frame, timer,closePeek,stopPlane;
   function clear() {
+    stopPlane?.();
+    stopPlane=null;
     closePeek?.();
     closePeek=null;
     $('#contact .folding')?.classList.remove('folding');
@@ -5226,6 +5555,9 @@ function punctuation(chord) {
     clearTimeout(timer);
     stage.remove();
   }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden && stopPlane) clear();
+  });
   for(const [selector,label,effect] of actions) {
     const host=$(selector), button=document.createElement('button');
     button.type='button';
@@ -5286,9 +5618,12 @@ function punctuation(chord) {
           y:y+(y>h/2?-1:1)*(57+i*38)});
       });
     }
-    const start=performance.now();
-    if(effect==='plane') button.classList.add('folding');
     const duration=effect==='plane'?4300:2200;
+    if(effect==='plane') {
+      button.classList.add('folding');
+      if(!still) stopPlane=soundPlane(x,w,duration/1000);
+    }
+    const start=performance.now();
     function draw(now) {
       const t=still ? .68 : Math.max(0,Math.min(1,(now-start)/duration));
       if(!button.getClientRects().length || t>=1) return clear();
@@ -5374,7 +5709,7 @@ function dotScene(ctx,effect,t,x,y,w,h,destinations,still) {
     }
     disc(ctx,...visible.at(-1),6,orange);
   } else if(effect==='plane') {
-    const route=u=>[x+(w-x+50)*u-r*.65*Math.sin(u*tau*2),y-105*Math.sin(u*Math.PI)+56*Math.sin(u*tau*2)];
+    const route=u=>planeRoute(x,y,w,u);
     const flight=clamp((t-.49)/.51);
     const [a,b]=route(flight),[c,d]=route(flight+.001);
     const heading=Math.atan2(d-b,c-a);
