@@ -55,6 +55,7 @@ nav a:hover::after, nav a[aria-current]::after { transform: scaleX(1); }
 .hero .landscape { overflow: clip; }
 .immersed .hero { overflow: hidden; }
 #work { position: relative; }
+#home:has(#work.launched) { overflow-x: clip; }
 .project-run { position: absolute; top: 0; z-index: 3; pointer-events: none; }
 #work:is(.launched,.crashed) .dot { color: transparent; }
 #work:is(.launched,.crashed) .dot::after { box-shadow: none; }

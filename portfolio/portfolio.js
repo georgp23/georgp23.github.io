@@ -736,7 +736,7 @@ function cableRide(immerse) {
     previousY=scrollY;
     const rect=car.getBoundingClientRect();
     if(rect.bottom<0 || rect.top>innerHeight) return;
-    speed=Math.max(-1.5,Math.min(1.5,speed+delta*.025));
+    speed=Math.max(-4.5,Math.min(4.5,speed+delta*.075));
     if(!sway) sway=requestAnimationFrame(jiggle);
   },{passive:true});
   car.onclick=()=>{
@@ -3217,13 +3217,15 @@ function skillPinball(chord,colors) {
   const canvas=$('canvas',board),ctx=canvas.getContext('2d'),score=$('output',controls);
   const [replay,close]=all('button',controls);
   const keys=['ArrowLeft','ArrowRight'],radius=7;
-  const bats=[1,-1].map(dir=>({dir,lift:0,rising:false}));
+  const bats=[1,-1].map(dir=>({dir,lift:0,rising:false,held:false}));
   let frame,button,targets,w,h,ball,points,last,start,playing;
   function reset() {
     if(!board.isConnected) return;
     cancelAnimationFrame(frame);
     observer.disconnect();
     document.removeEventListener('keydown',press);
+    document.removeEventListener('keyup',release);
+    window.removeEventListener('blur',release);
     board.replaceWith(skills);
     controls.remove();
     button.classList.remove('in-play');
@@ -3231,16 +3233,29 @@ function skillPinball(chord,colors) {
     playing=false;
   }
   function flip(i) {
-    if(!playing) return;
     bats[i].rising=true;
+    if(!playing) {
+      cancelAnimationFrame(frame);
+      last=performance.now();
+      frame=requestAnimationFrame(tick);
+    }
   }
   function press(e) {
-    if($('dialog[open]')) return;
+    if($('dialog[open]') || e.target.closest('input,textarea,select,[contenteditable]')) return;
     if(e.key==='Escape') return reset();
     const i=keys.indexOf(e.key);
-    if(i<0 || e.repeat || !playing) return;
+    if(i<0 || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+    const box=board.getBoundingClientRect();
+    if(box.bottom<0 || box.top>innerHeight) return;
     e.preventDefault();
+    if(e.repeat) return;
+    bats[i].held=true;
     flip(i);
+  }
+  function release(e) {
+    bats.forEach((bat,i)=>{
+      if(e.type==='blur' || keys[i]===e.key) bat.held=false;
+    });
   }
   all('button',board).forEach((el,i)=>{
     el.onpointerdown=()=>flip(i);
@@ -3270,7 +3285,7 @@ function skillPinball(chord,colors) {
     chord.bumper();
     measure();
     points=0;
-    for(const bat of bats) { bat.lift=0;bat.rising=false; }
+    for(const bat of bats) { bat.lift=0;bat.rising=false;bat.held=false; }
     score.value='← → or tap flippers';
     start=last=performance.now();
     playing=true;
@@ -3301,7 +3316,20 @@ function skillPinball(chord,colors) {
     const impulse=-(1+restitution)*normal;
     ball.vx+=impulse*nx;ball.vy+=impulse*ny;
   }
+  function moveFlippers(dt,live) {
+    for(const bat of bats) {
+      const before=geometry(bat).angle;
+      bat.lift=Math.min(1,Math.max(0,bat.lift+dt*(bat.rising || bat.held ? 12 : -5)));
+      if(bat.lift===1) bat.rising=false;
+      if(!live) continue;
+      const {edge,x,y,tx,ty,angle,dir}=geometry(bat);
+      const omega=dir*(angle-before)/dt;
+      contact(edge,h-58,x,y-4,1,0,.15);
+      contact(x,y,tx,ty,5,omega,.48);
+    }
+  }
   function step(dt,now) {
+    if(!playing || now-start<=650) return moveFlippers(dt,false);
     const b=ball;
     b.vy+=gravity()*dt;
     b.x+=b.vx*dt;b.y+=b.vy*dt;
@@ -3325,15 +3353,7 @@ function skillPinball(chord,colors) {
       chord.bumper(3+i%9);
       el.animate([{scale:1},{scale:1.07,boxShadow:`0 0 19px ${ink}99`,background:ink+'55'},{scale:1}],{duration:360});
     });
-    for(const bat of bats) {
-      const before=geometry(bat).angle;
-      bat.lift=Math.min(1,Math.max(0,bat.lift+dt*(bat.rising?12:-5)));
-      if(bat.lift===1) bat.rising=false;
-      const {edge,x,y,tx,ty,angle,dir}=geometry(bat);
-      const omega=dir*(angle-before)/dt;
-      contact(edge,h-58,x,y-4,1,0,.15);
-      contact(x,y,tx,ty,5,omega,.48);
-    }
+    moveFlippers(dt,true);
     if(b.y>=h-radius) {
       playing=false;
       b.y=h-radius;
@@ -3366,12 +3386,12 @@ function skillPinball(chord,colors) {
     if($('.still')) return reset();
     let dt=Math.min(.05,(now-last)/1000);
     last=now;
-    if(now-start>650) while(dt>0 && playing) {
+    while(dt>0) {
       const slice=Math.min(dt,1/360);
       step(slice,now);dt-=slice;
     }
     draw(now);
-    if(playing) frame=requestAnimationFrame(tick);
+    if(playing || bats.some(bat=>bat.lift || bat.rising)) frame=requestAnimationFrame(tick);
   }
   return trigger=>{
     if(board.isConnected) return reset();
@@ -3382,6 +3402,8 @@ function skillPinball(chord,colors) {
     skills.before(board,controls);
     board.prepend(skills);
     document.addEventListener('keydown',press);
+    document.addEventListener('keyup',release);
+    window.addEventListener('blur',release);
     observer.observe(board);
     launch();
     const box=canvas.getBoundingClientRect();
