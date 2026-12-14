@@ -2023,12 +2023,20 @@ function piano(title) {
   function songPlayer(moveDot) {
     const button=$('.song',hero),season=$('#settings').elements.season;
     if(!AudioEngine || typeof seasonalSongs==='undefined') return;
-    const current=()=>seasonalSongs[season.value];
+    const picker=$('.song-picker select',hero);
+    if(typeof laCatedral!=='undefined') {
+      laCatedral.forEach(({title},i)=>$('optgroup',picker).append(new Option(title,i)));
+      picker.parentElement.hidden=false;
+    }
+    const seasonal=()=>picker.value==='season';
+    const current=()=>seasonal()?seasonalSongs[season.value]:laCatedral[picker.value==='all'?0:picker.value];
+    let movement;
     function label() {
-      const score=current();
+      const score=movement ?? current();
       button.hidden=!score;
       if(!score) return;
-      const name=`${season.value} · ${score.title}`;
+      const name=seasonal()?`${season.value} · ${score.title}`:
+        picker.value==='all' && !movement?'La Catedral':score.title;
       $('span',button).textContent=name;
       button.setAttribute('aria-pressed',String(!!stopSong));
       button.setAttribute('aria-label',`${stopSong?'Stop':'Play'} ${name}`);
@@ -2071,23 +2079,71 @@ function piano(title) {
       if(maker?.open) maker.close();
       silence();
       const score=current();
-      if(!score?.bars.length) return;
+      if(!score) return;
       muted=false;
       enable();
-      const bars=score.bars.map(row=>arrange(score,row));
-      space.tempo(score.bpm);
-      const duration=60*score.beats/score.bpm;
       const start=audio.currentTime+.035,originalSpace=spaceAmount,originalBend=bend;
       let clock,barIndex=-1,stepIndex=-1,hits=0;
       stopSong=()=>{
         cancelAnimationFrame(clock);
         stopSong=null;
+        movement=null;
         space.tempo();
         button.style.removeProperty('--remaining');
         moveDot(originalSpace,originalBend);
         label();
       };
       label();
+      if(!seasonal()) {
+        const suite=picker.value==='all'?laCatedral:[score];
+        const length=suite.reduce((sum,s)=>sum+s.cells*60/s.bpm,0);
+        let section=0,offset=0,next=0,releaseAt=Infinity;
+        // A cell can be shorter than two frames. Schedule every crossed attack
+        // and release on the audio clock, leaving held keys alone between them.
+        function perform() {
+          const elapsed=audio.currentTime+.035-start;
+          while(section<suite.length) {
+            const piece=suite[section],cell=60/piece.bpm;
+            if(movement!==piece) {
+              movement=piece;
+              space.tempo(piece.bpm);
+              label();
+            }
+            const position=(elapsed-offset)/cell;
+            const time=at=>start+offset+at*cell;
+            let changed=false;
+            while(true) {
+              if(releaseAt<=position) {
+                for(const i of voices.keys()) release(i,voices,time(releaseAt));
+                releaseAt=Infinity;
+                changed=true;
+              }
+              const event=piece.events[next];
+              if(!event || event[0]>position) break;
+              const [at,chord,shift,end]=event;
+              next++;
+              if(time(end)<=audio.currentTime) continue;
+              if(spaceAmount!==piece.space || bend!==shift*100) moveDot(piece.space,shift*100);
+              const when=Math.max(audio.currentTime,time(at));
+              playParts({lead:chord.split('+').map(readNote)},when,0,piece.dynamics[Math.floor(at/4)]);
+              releaseAt=end;
+              changed=true;
+            }
+            if(changed) sync();
+            if(position<piece.cells) break;
+            offset+=piece.cells*cell;
+            section++;
+            next=0;
+          }
+          if(section===suite.length) return silence();
+          button.style.setProperty('--remaining',1-elapsed/length);
+          clock=requestAnimationFrame(perform);
+        }
+        return perform();
+      }
+      const bars=score.bars.map(row=>arrange(score,row));
+      space.tempo(score.bpm);
+      const duration=60*score.beats/score.bpm;
       // Read the audio clock rather than accumulating timer drift. Cue attacks
       // just ahead of the next frame, with one start time for all parts.
       function tick() {
@@ -2127,7 +2183,9 @@ function piano(title) {
       tick();
     }
     button.onclick=()=>stopSong?silence():play();
+    picker.onchange=play;
     function changeSong() {
+      if(!seasonal()) return;
       if(stopSong) play();
       else label();
     }

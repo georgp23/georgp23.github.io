@@ -14,6 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700;750;800;850;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="portfolio.css">
   <script defer src="songs.js"></script>
+  <script defer src="la-catedral.js"></script>
   <script defer src="galaxy.js"></script>
   <script defer src="portfolio.js"></script>
 </head>
@@ -105,6 +106,14 @@
             </svg>
             <span aria-hidden="true"></span>
           </button>
+          <label class="song-picker" title="Choose music · La Catedral or seasonal song" hidden>
+            <select aria-label="Choose music to play">
+              <option value="season">Seasonal song</option>
+              <optgroup label="La Catedral · Agustín Barrios">
+                <option value="all">La Catedral · All movements</option>
+              </optgroup>
+            </select>
+          </label>
           <button class="piano" aria-pressed="false" aria-label="Play name as piano" title="Enable piano · Hover or tap the letters">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg>
           </button>
