@@ -1702,71 +1702,6 @@ function collisions() {
   offset.oninput = render;
 }
 
-function recommendations() {
-  const ranking = $('#ranking');
-  const drinks = ['Cold brew','Espresso','Matcha','Green tea','Decaf'].map((name,index) => {
-    const row = document.createElement('div');
-    const score = document.createElement('meter');
-    score.setAttribute('aria-label',`${name} score`);
-    score.max = 100;
-    const label = document.createElement('b');
-    label.textContent = name;
-    const glass=document.createElement('i');
-    glass.className='glass';
-    glass.setAttribute('aria-hidden','true');
-    row.style.setProperty('--brew',['#e39561','#b56643','#9bc579','#c3d782','#d49d76'][index]);
-    row.append(glass,label,score);
-    const stars = [];
-    for (let n=1;n<=5;n++) {
-      const star = document.createElement('button');
-      star.setAttribute('aria-label',`${name}: ${n} out of 5`);
-      star.onclick = () => {
-        const positions = drinks.map(({row}) => [row,row.getBoundingClientRect().top]);
-        score.value = Math.max(1, Math.min(99, score.value + 8*(n-3)));
-        stars.forEach((el,i) => { el.textContent = i<n ? '★' : '☆'; });
-        render();
-        if (!$('.still')) {
-          for (const [el,top] of positions) {
-            const shift=top-el.getBoundingClientRect().top;
-            if (shift) el.animate([{transform:`translateY(${shift}px)`},{transform:'none'}],
-              {duration:510,easing:'cubic-bezier(.16,.9,.24,1.15)'});
-          }
-          star.animate([{scale:1},{scale:1.9},{scale:1}],{duration:400});
-          glass.animate([{rotate:'0deg'},{rotate:'-17deg'},{rotate:'10deg'},{rotate:'-6deg'},{rotate:'0deg'}],
-            {duration:720,easing:'ease-out'});
-          for(let j=0;j<9;j++) {
-            const bubble=document.createElement('i');
-            glass.append(bubble);
-            bubble.animate([{translate:'0 0',opacity:1},{translate:`${(j-4)*5}px ${-22-Math.random()*33}px`,opacity:0}],
-              {duration:570,delay:j*33,fill:'both',easing:'ease-out'}).onfinish=()=>bubble.remove();
-          }
-        }
-        if (name==='Espresso' && n===5) caffeinate();
-        star.focus({preventScroll:true});
-      };
-      row.append(star);
-      stars.push(star);
-    }
-    return {row,score,stars,initial:[84,78,72,61,42][index]};
-  });
-  function render() {
-    drinks.sort((a,b) => b.score.value - a.score.value);
-    for (const {row,score} of drinks) {
-      row.style.setProperty('--level',`${score.value}%`);
-      ranking.append(row);
-    }
-  }
-  function reset() {
-    for (const {score,initial,stars} of drinks) {
-      score.value = initial;
-      stars.forEach(el => { el.textContent = '☆'; });
-    }
-    render();
-  }
-  $('.drinks > button').onclick = reset;
-  reset();
-}
-
 function messageEditor(form) {
   const draft=$('#draft',form),preview=$('#draft-preview',form);
   const bar=$('.editor-bar',form),tools=$('.formatting',bar);
@@ -5578,9 +5513,8 @@ function punctuation(chord) {
     ['#contact','Launch a paper plane','plane'],
     ['#race-title','Wave the chequered flag','flag'],
     ['#map-title','Collide two comets','impact'],
-    ['#coffee-title','Pour a latte heart','heart'],
+    ['#coffee-title','Try the vending machine','vendor'],
     ['#cv-title','Play all 12 notes together','chord'],
-    ['#flight-title','Launch a meteor shower','meteors'],
     ['.timeline article','Summon a tiny storm','storm']
   ];
   const stage=document.createElement('canvas');
@@ -5617,6 +5551,10 @@ function punctuation(chord) {
     const playNotes=selector==='#name'?chord.bind(button):()=>chord.burst(button);
     if(effect==='galaxy') {
       credentialGalaxy(host,button);
+      continue;
+    }
+    if(effect==='vendor') {
+      vendingMachine(button);
       continue;
     }
     button.onclick=e=>{
@@ -5703,9 +5641,6 @@ function dotScene(ctx,effect,t,x,y,w,h,destinations,still) {
     ctx.beginPath();ctx.arc(a,b,radius,0,tau);
     ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
   }
-  function star(a,b,size,color) {
-    polygon(ctx,[[a-size,b],[a-2,b-2],[a,b-size],[a+2,b-2],[a+size,b],[a+2,b+2],[a,b+size],[a-2,b+2]],color);
-  }
   if(t<.3 && effect!=='plane' && effect!=='storm') ring(x,y,4+110*t,orange,3-9*t);
   if(destinations.length) {
     destinations.forEach((target,i)=>{
@@ -5737,20 +5672,6 @@ function dotScene(ctx,effect,t,x,y,w,h,destinations,still) {
         }
       }
     });
-  } else if(effect==='heart') {
-    const points=Array.from({length:91},(_,i)=>{
-      const a=i*tau/90;
-      return [16*Math.sin(a)**3,-13*Math.cos(a)+5*Math.cos(2*a)+2*Math.cos(3*a)+Math.cos(4*a)];
-    });
-    const visible=points.slice(0,1+Math.floor(clamp(t*1.65)*points.length))
-      .map(([a,b])=>[cx+a*r/17,cy+b*r/22]);
-    path(ctx,visible,'#13273999',6);
-    path(ctx,visible,'#ffc991',3);
-    for(let i=1;i<=3;i++) {
-      const f=1-i*.21;
-      path(ctx,visible.map(([a,b])=>[cx+(a-cx)*f,cy+(b-cy)*f]),[orange,gold,'#bd7c51'][i-1],4);
-    }
-    disc(ctx,...visible.at(-1),6,orange);
   } else if(effect==='plane') {
     const route=u=>planeRoute(x,y,w,u);
     const flight=clamp((t-.49)/.51);
@@ -5824,12 +5745,6 @@ function dotScene(ctx,effect,t,x,y,w,h,destinations,still) {
         path(ctx,[point(dist),point(dist+12)],i%2?gold:blue,3);
       }
     }
-  } else {
-    for(let i=0;i<22;i++) {
-      const f=(t+i*.37)%1,a=w*((i*.618)%1)+110-f*250,b=cy-125+f*285;
-      path(ctx,[[a+38,b-43],[a,b]],i%2?gold:blue,2);
-      star(a,b,9,orange);
-    }
   }
 }
 
@@ -5877,191 +5792,6 @@ function motionDetails() {
   }
 }
 
-// The three discoveries work with either touch or a keyboard.
-const discoveries = new Set();
-let hintTimer;
-function found(id) {
-  const clues = ['Three taps on a familiar pair of initials.', 'A perfect shot of espresso.', 'Look closer at the telescope.'];
-  const names = ['Close encounters', 'The night shift', 'Night flight'];
-  discoveries.add(id);
-  const toast=$('.discovery');
-  const clue=clues.find((_,i)=>!discoveries.has(i));
-  toast.textContent=`${discoveries.size}/3 · ${names[id]}  —  ${clue || 'All secrets found!'}`;
-  ($('dialog[open]') || document.body).append(toast);
-  toast.hidden=false;
-  clearTimeout(hintTimer);
-  hintTimer=setTimeout(()=>{ toast.hidden=true; document.body.append(toast); },4200);
-}
-
-let brewTimer;
-function caffeinate() {
-  const cat=$('.barista');
-  cat.hidden=false;
-  clearTimeout(brewTimer);
-  brewTimer=setTimeout(()=>cat.hidden=true,4100);
-  found(1);
-}
-
-function secrets() {
-  const brand=$('.logo'), car=$('.gondola'), visitor=$('.visitor');
-  let taps=0, lastTap=0;
-  brand.addEventListener('click',event=>{
-    const now=performance.now();
-    taps = now-lastTap<850 ? taps+1 : 1;
-    lastTap=now;
-    if (taps<3 || visitor.classList.contains('arrived')) return;
-    event.preventDefault();
-    taps=0;
-    found(0);
-    if (!$('.night')) $('.theme').click();
-    car.classList.add('captured');
-    const scene=$('.landscape');
-    scene.scrollIntoView({block:'end',behavior:$('.still')?'instant':'smooth'});
-    const align = new ResizeObserver(()=>{
-      const bounds=scene.getBoundingClientRect(), box=car.getBoundingClientRect();
-      visitor.style.left=`${(box.left+box.width/2-bounds.left)/bounds.width*100}%`;
-      visitor.style.top=`${(box.top-bounds.top)/bounds.height*100}%`;
-    });
-    align.observe(scene);
-    visitor.classList.add('arrived');
-    setTimeout(()=>{
-      align.disconnect();
-      visitor.classList.remove('arrived');
-      car.classList.remove('captured');
-    },6500);
-  });
-  const flight=$('#flight');
-  function launch() {
-    if ($('dialog[open]') || document.body.classList.contains('immersed')) return;
-    flight.showModal();
-    found(2);
-  }
-  $('.observatory').onclick=()=>{
-    if(!$('#credentials').classList.contains('universe')) launch();
-  };
-  const sequence=['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'];
-  let step=0;
-  document.addEventListener('keydown',e=>{
-    if (e.repeat || e.target.closest('input,textarea,select,dialog')) return;
-    if (e.key===sequence[step]) step++;
-    else step=e.key===sequence[0]?1:0;
-    if (step===sequence.length) { step=0; launch(); }
-  });
-  flightGame(flight);
-}
-
-function flightGame(dialog) {
-  const canvas=$('canvas',dialog), ctx=canvas.getContext('2d');
-  const button=$('.transport button',dialog), status=$('output',dialog);
-  let best = 0;
-  try { best=Number(localStorage.getItem('gp-air'))||0; } catch {}
-  const sky=document.createElement('canvas');
-  sky.width=600;sky.height=330;
-  const bg=bitmap(sky), rnd=randomSource(44);
-  const gradient=bg.createLinearGradient(0,0,0,330);
-  gradient.addColorStop(0,'#071730');gradient.addColorStop(.65,'#396579');gradient.addColorStop(1,'#e77857');
-  bg.fillStyle=gradient;bg.fillRect(0,0,600,330);
-  for(let i=0;i<185;i++) disc(bg,rnd()*600,rnd()*240,rnd()*1.5,'#fdfbdbbb');
-  disc(bg,465,94,49,'#ffe9b0');
-  const peaks=Array.from({length:40},()=>rnd());
-  let frame,last,y,vy,distance,points,gates,held=false,trail;
-  function gate(x) {
-    return {x,center:88+rnd()*148,gap:Math.max(48,81-points*.5),passed:false};
-  }
-  function reset() {
-    points=distance=vy=0; y=165; trail=[]; gates=[gate(440),gate(690),gate(940)];
-    status.value=`Best: ${best}`;
-    draw();
-  }
-  function draw() {
-    ctx.setTransform(2,0,0,2,0,0);
-    ctx.drawImage(sky,0,0);
-    for (let i=0;i<2;i++) {
-      const ridge=[[-40,330]];
-      const scroll=distance*(i+1)*.25;
-      for(let j=0;j<19;j++){
-        const h=peaks[(j+Math.floor(scroll/36))%40];
-        ridge.push([j*36-scroll%36,285+i*26-h*(110-i*45)]);
-      }
-      ridge.push([640,330]);
-      polygon(ctx,ridge,i?'#142a3b':'#244258');
-    }
-    for(const {x,center,gap,passed} of gates) {
-      for(const s of [-1,1]){
-        const edge=s<0?0:330, end=center+s*gap;
-        path(ctx,[[x,edge],[x,end]],'#132434',7);
-        path(ctx,[[x-14,end],[x+14,end]],'#ff743d',6);
-        path(ctx,[[x,end-s*8],[x,center]],'#ffffff45');
-      }
-      if (!passed) {
-        ctx.save();ctx.translate(x,center);ctx.rotate(distance*.013);
-        for(let i=0;i<4;i++) {
-          ctx.rotate(Math.PI/2);
-          polygon(ctx,[[-4,0],[0,-14],[4,0]],'#ffdf84');
-        }
-        ctx.restore();
-      }
-    }
-    for(let i=1;i<trail.length;i++) {
-      path(ctx,[[trail[i-1].x,trail[i-1].y],[trail[i].x,trail[i].y]],'#fff4c6a0',i/8);
-    }
-    ctx.save();ctx.translate(118,y);ctx.rotate(vy*.0015);
-    polygon(ctx,[[-21,-12],[25,0],[-20,13],[-10,1]],'#fff5d3');
-    polygon(ctx,[[-10,1],[25,0],[-20,13]],'#ff6329');
-    ctx.restore();
-    ctx.fillStyle='white';ctx.font='bold 18px monospace';ctx.fillText(`GP AIR  /  ${String(points).padStart(3,'0')}`,18,28);
-  }
-  function stop(over) {
-    cancelAnimationFrame(frame);
-    frame=0;held=false;
-    button.textContent=over?'Fly again':'Resume';
-    if (over) {
-      best=Math.max(points,best);
-      try { localStorage.setItem('gp-air',String(best)); } catch {}
-      status.value=`Score: ${points} · Best: ${best}`;
-      ctx.fillStyle='#091829c4';ctx.fillRect(0,130,600,68);
-      ctx.fillStyle='white';ctx.font='bold 25px monospace';ctx.fillText('FLIGHT COMPLETE',190,173);
-    }
-  }
-  function run(now) {
-    const dt=Math.max(0,Math.min(.035,(now-last)/1000)); last=now;
-    const dx=Math.min(240,130+points*2)*dt;
-    distance+=dx;
-    vy=Math.max(-235,Math.min(235,vy+dt*(held?-610:410)));
-    y+=vy*dt;
-    trail.forEach(p=>p.x-=dx);
-    trail.push({x:106,y});if(trail.length>34) trail.shift();
-    let hit=y<9||y>321;
-    for(const g of gates){
-      g.x-=dx;
-      const delta=Math.abs(g.center-y);
-      if(Math.abs(g.x-118)<20 && delta>g.gap-7) hit=true;
-      if(g.x<118 && !g.passed && !hit) {
-        points+=delta<19?3:1;g.passed=true;
-      }
-    }
-    if(gates[0].x< -20){ gates.shift(); gates.push(gate(gates.at(-1).x+250)); }
-    draw();
-    if(hit) stop(true);
-    else frame=requestAnimationFrame(run);
-  }
-  button.onclick=()=>{
-    if (frame) return stop(false);
-    if (button.textContent!=='Resume') reset();
-    button.textContent='Pause';
-    last=performance.now();frame=requestAnimationFrame(run);
-    canvas.focus({preventScroll:true});
-  };
-  canvas.onpointerdown=e=>{ canvas.setPointerCapture(e.pointerId);held=true; };
-  canvas.onlostpointercapture=()=>held=false;
-  canvas.onkeydown=e=>{ if(e.code==='Space'){e.preventDefault();held=true;} };
-  canvas.onkeyup=e=>{ if(e.code==='Space') held=false; };
-  dialog.addEventListener('close',()=>{stop(false);button.textContent='Start flight';reset();});
-  canvas.addEventListener('contextrestored',draw);
-  document.addEventListener('visibilitychange',()=>{ if(document.hidden && frame) stop(false); });
-  reset();
-}
-
 navigation();
 experience();
 motionDetails();
@@ -6069,6 +5799,4 @@ buildCV();
 notebooks();
 racing();
 collisions();
-recommendations();
 contact();
-secrets();

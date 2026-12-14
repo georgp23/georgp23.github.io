@@ -483,7 +483,7 @@ function credentialGalaxy(section,dot) {
     } else throughLens(true);
   }
   scope.addEventListener('click',()=>{
-    if(!active()) return;
+    if(!active()) return dot.click();
     stopScroll();
     leaving=false;
     if(!$('.still')) freezeSky();

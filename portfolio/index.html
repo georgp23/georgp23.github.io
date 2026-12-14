@@ -17,6 +17,7 @@
   <script defer src="shes-not-there.js"></script>
   <script defer src="la-catedral.js"></script>
   <script defer src="galaxy.js"></script>
+  <script defer src="vending.js"></script>
   <script defer src="portfolio.js"></script>
 </head>
 <body>
@@ -82,17 +83,6 @@
           </button>
         </div>
         <div class="trails" aria-hidden="true"></div>
-        <div class="visitor" aria-hidden="true">
-          <svg viewBox="0 0 128 75">
-            <path d="M33 40a31 31 0 0 1 62 0" fill="#9ee9d1"/>
-            <path d="M52 33Q46 14 64 15T76 33L64 45Z" fill="#1c4743"/>
-            <path d="m56 25 5 4m11-4-5 4" stroke="white" stroke-width="3"/>
-            <ellipse cx="64" cy="51" rx="54" ry="14" fill="#152033"/>
-            <ellipse cx="64" cy="43" rx="61" ry="12" fill="#f27642"/>
-            <path d="M20 44h1m18 1h2m22 1h2m21-1h2m18-1h1" stroke="#fff9c6" stroke-width="6"/>
-          </svg>
-          <div class="beam"></div>
-        </div>
       </div>
       <canvas class="weather" aria-hidden="true"></canvas>
       <div class="wrap intro">
@@ -284,7 +274,7 @@
     <section class="wrap block split" id="credentials">
       <div>
         <h2>Credentials<span>.</span></h2>
-        <button class="observatory" aria-label="Look through the telescope" title="Look closer">
+        <button class="observatory" aria-label="Explore the credentials galaxy" title="Explore the galaxy">
         <svg class="scope" aria-hidden="true" viewBox="0 0 350 228">
           <g stroke="#99a3a6" stroke-width=".85" stroke-dasharray="3 6">
             <path d="M6 159A136 136 0 0 1 274 132M29 157A114 114 0 0 1 248 119M10 157H317M142 1V210"/>
@@ -391,9 +381,26 @@
     <small>Hybrid LLM + ML · Jun 2025</small>
     <h2 id="coffee-title">Caffeine Recommender<span>.</span></h2>
     <p>How can a system personalise recommendations before it has any users? I started with drink profiles and synthetic rule-based labels, validated a global model, then used real feedback to train per-user rankings.</p>
-    <div class="demo drinks"><b>Try the feedback loop</b><span>Rate a drink to change this illustrative ranking.</span><div id="ranking"></div><button>Reset ratings</button>
-      <div class="barista" hidden aria-hidden="true"><i>• ᴥ •</i><b>GP</b></div>
-    </div>
+      <section id="vendor" aria-label="Personalised vending machine">
+        <div class="vend-head"><b>GP <i>/</i> BREW <i>09</i></b><span></span><button>Recommend ▶</button></div>
+        <div class="vend-screen">
+          <div class="vend-line"><span>SCENARIO <b></b></span><span class="vend-status" role="status"></span></div>
+          <div class="vend-request">
+            <button aria-label="Previous scenario">‹</button>
+            <div></div>
+            <button aria-label="Next scenario">›</button>
+          </div>
+          <div class="vend-tags"></div>
+        </div>
+        <div class="vend-grid" role="group" aria-label="Drink scores"></div>
+        <canvas width="1000" height="216" aria-hidden="true"></canvas>
+        <div class="vend-result" aria-live="polite"></div>
+        <div class="vend-actions">
+          <div class="vend-stars" role="group" aria-label="Rate this recommendation"></div>
+          <button class="vend-run">Recommend</button>
+        </div>
+        <div class="vend-foot"><span>Illustrative scores · <b></b></span><button>Reset learning</button></div>
+      </section>
     <h3>Separating language from ranking</h3>
     <p>Strict prompting, low-temperature generation and JSON schema validation turn messy requests into structured inputs. The LLM explains model scores conversationally without changing the order.</p>
     <p>User ratings and epsilon-greedy exploration reduce exposure bias. Sample-weighted updates inspired by FedAvg and FedNova help improve the global starting point without relying on one user’s data.</p>
@@ -416,13 +423,5 @@
     <h3>Skills</h3><p id="cv-tools"></p>
     <h3>Credentials</h3><div id="cv-awards"></div>
   </dialog>
-  <dialog id="flight" aria-labelledby="flight-title">
-    <small>Hidden arcade · GP Air</small>
-    <h2 id="flight-title">Night flight<span>.</span></h2>
-    <p>Hold the sky or Space to climb, release to dive. Fly through the beacons and catch the stars.</p>
-    <canvas width="1200" height="660" aria-label="Pilot a paper plane between the mountain beacons" tabindex="0"></canvas>
-    <div class="transport"><button class="button dark">Start flight</button><output aria-live="polite"></output></div>
-  </dialog>
-  <div class="discovery" role="status" hidden></div>
 </body>
 </html>
