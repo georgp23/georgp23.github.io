@@ -1785,6 +1785,128 @@ function robotWhistle(audio) {
   };
 }
 
+// Both appearances share one little face, down to the sprung antenna.
+function robotArt(pen) {
+  const ink='#112130',shell='#ffefce',steel='#8ca4ad',orange='#ff622b';
+  function panel(x,y,w,h,r,fill,outline=ink) {
+    pen.beginPath();
+    pen.roundRect(x,y,w,h,r);
+    pen.fillStyle=fill;pen.fill();
+    if(outline) {pen.lineWidth=1.5;pen.strokeStyle=outline;pen.stroke();}
+  }
+  function helmet(bend,gaze,blink) {
+    const top=-17+.075*bend*bend;
+    pen.beginPath();
+    pen.moveTo(0,-8);
+    pen.quadraticCurveTo(0,-13,bend,top);
+    pen.strokeStyle=steel;pen.lineWidth=1.8;pen.stroke();
+    disc(pen,bend,top,2.5,ink);disc(pen,bend,top,1.8,orange);
+    panel(-15,-4,30,9,3,orange);
+    panel(-13,-9,26,18,5,shell);
+    panel(-10.7,-6.6,21.4,13,3.8,ink,null);
+    for(const s of [-1,1]) {
+      const eye=s*4.5+gaze;
+      if(blink) path(pen,[[eye-1.5,0],[eye+1.5,0]],'#91ebdf',1.4);
+      else panel(eye-1.45,-3,2.9,5,1.4,'#a1fff0',null);
+    }
+  }
+  return {ink,shell,steel,orange,panel,helmet};
+}
+
+function peekBot(dot) {
+  const canvas=document.createElement('canvas'),pen=canvas.getContext('2d');
+  const {ink,shell,steel,orange,helmet}=robotArt(pen);
+  const still=!!$('.still'),start=performance.now();
+  const rim=getComputedStyle(dot).color;
+  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+  let frame,timer,scale,inverted;
+  canvas.className='robot-peek';
+  canvas.setAttribute('aria-hidden','true');
+  dot.append(canvas);
+  dot.classList.add('peeking');
+  function size() {
+    // On the narrowest headers peek down from underneath GP instead of
+    // covering the theme switch. Anchor the canvas to the actual period.
+    const box=dot.getBoundingClientRect();
+    const room=$('.theme').getBoundingClientRect().left-box.x-box.width*.63;
+    inverted=room<39;
+    scale=inverted ? .71 : Math.min(1.06,room/52,(box.y+box.height*.77-3)/37);
+    const ratio=Math.min(3,devicePixelRatio);
+    canvas.width=canvas.height=Math.ceil(128*ratio);
+    pen.setTransform(ratio,0,0,ratio,64*ratio,64*ratio);
+    pen.lineCap=pen.lineJoin='round';
+    if(still) draw(start);
+  }
+  function close() {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    window.removeEventListener('resize',size);
+    canvas.remove();
+    dot.classList.remove('peeking');
+  }
+  function draw(now) {
+    const t=still?3.1:(now-start)/1000;
+    if(t>=5 || dot.classList.contains('dancing')) return close();
+    const cue=(at,length)=>ease((t-at)/length);
+    const open=cue(0,.37)*(1-cue(4.64,.36));
+    // First just the aerial, then the eyes. Pause behind the rim before
+    // committing to a wave, and leave the antenna last on the way down.
+    const rise=cue(.3,.46)*11+cue(.83,.43)*10+cue(2.12,.4)*12
+      -cue(3.9,.27)*7+cue(4.17,.13)*2-cue(4.3,.42)*28;
+    const look=-cue(1.27,.16)+2*cue(1.72,.18)-cue(2.16,.19);
+    const wave=cue(2.48,.32)*(1-cue(3.6,.32));
+    const wag=wave*Math.sin((t-2.8)*tau*2.25);
+    const tilt=.12*look-.16*wave+.045*wag;
+    const blink=(t>1.57 && t<1.66) || (t>3.99 && t<4.1);
+    const r=3.5/scale;
+    const rx=r+(20-r)*open,ry=r+(4.4-r)*open;
+    pen.clearRect(-64,-64,128,128);
+    pen.save();
+    pen.translate((inverted?-10:20)*scale*open,(inverted?5:0)*open);
+    pen.scale(scale,scale);
+    if(inverted) pen.rotate(Math.PI);
+    pen.beginPath();pen.ellipse(0,0,rx,ry,0,0,tau);
+    pen.fillStyle=rim;pen.fill();
+    if(open>.05) {
+      pen.beginPath();pen.ellipse(0,0,18*open,2.6*open,0,0,tau);
+      pen.fillStyle=ink;pen.fill();
+    }
+    pen.save();
+    pen.beginPath();pen.rect(-36,-48,72,49);pen.clip();
+    pen.translate(1.7*look,20-rise);
+    pen.rotate(tilt);
+    path(pen,[[0,7],[0,15]],steel,6);
+    const spring=t<1.26?0:3*Math.sin((t-1.26)*21)*Math.exp(-5*(t-1.26));
+    helmet(spring-2*look+wag,2.2*look,blink);
+    path(pen,[[-2,2.4],[0,3.6],[2,2.4]],shell,1);
+    pen.restore();
+    for(const s of [-1,1]) {
+      const grip=cue(.57+s*.065,.16)*(1-cue(4.27+s*.06,.17));
+      if(!grip) continue;
+      const x=s*13,y=1.4;
+      pen.save();pen.translate(x,y);pen.scale(grip,grip);
+      if(s===1 && wave) {
+        const elbow=[7*wave,-4*wave],hand=[(10+4*wag)*wave,-15*wave];
+        const arm=[[-6,-2],elbow,hand];
+        path(pen,arm,ink,4);path(pen,arm,steel,2);
+        pen.translate(...hand);pen.rotate(wag*.55);
+        path(pen,[[-2,0],[-4,-2*wave]],ink,3.2);
+        path(pen,[[-2,0],[-4,-2*wave]],orange,1.6);
+      }
+      disc(pen,0,0,3.8,ink);disc(pen,0,0,2.6,orange);
+      disc(pen,-.7,-1,.8,shell);
+      pen.restore();
+    }
+    pen.restore();
+    if(!still) frame=requestAnimationFrame(draw);
+  }
+  window.addEventListener('resize',size);
+  size();
+  if(still) timer=setTimeout(close,5000);
+  else draw(start);
+  return close;
+}
+
 // A tiny guest performer. All choreography is in song beats, including the
 // landing and the foot swings, so a dropped frame never puts it out of time.
 function beatBot(bpm) {
@@ -1798,7 +1920,7 @@ function beatBot(bpm) {
   canvas.setAttribute('aria-hidden','true');
   button.append(canvas);
   button.onclick=e=>{if(!dragged || !e.detail) stop();};
-  const ink='#112130',shell='#ffefce',steel='#8ca4ad',orange='#ff622b';
+  const {ink,shell,steel,orange,panel,helmet}=robotArt(pen);
   const mix=(a,b,t)=>a+(b-a)*t;
   const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
   let route,lastX,lastY,retired=false,freeFrame,freeStart;
@@ -1948,12 +2070,6 @@ function beatBot(bpm) {
     return {px,py,steps,sneak,bob,rise,reach,glance,deck:pickup>=2.6?deck:null,
       handX:(handX-px)/scale,handY:(handY-py)/scale};
   }
-  function panel(x,y,w,h,r,fill,outline=ink) {
-    pen.beginPath();
-    pen.roundRect(x,y,w,h,r);
-    pen.fillStyle=fill;pen.fill();
-    if(outline) {pen.lineWidth=1.5;pen.strokeStyle=outline;pen.stroke();}
-  }
   function joint(points) {
     path(pen,points,ink,4.2);
     path(pen,points,steel,2);
@@ -2013,13 +2129,7 @@ function beatBot(bpm) {
       tip+=velocity*step;
       dt-=step;
     }
-    const bend=Math.max(-4,Math.min(4,tip-anchor));
-    const top=-17+.075*bend*bend;
-    pen.beginPath();
-    pen.moveTo(0,-8);
-    pen.quadraticCurveTo(0,-13,bend,top);
-    pen.strokeStyle=steel;pen.lineWidth=1.8;pen.stroke();
-    disc(pen,bend,top,2.5,ink);disc(pen,bend,top,1.8,orange);
+    return Math.max(-4,Math.min(4,tip-anchor));
   }
   function hit(code,seconds) {
     hits['LMH'.indexOf(code)]=seconds;
@@ -2146,15 +2256,8 @@ function beatBot(bpm) {
     pen.translate(1.9*shake,0);
     const tilt=poseAt[2]+.05*nod*swing-.017*rock-.35*(tripPose?.glance??0)+.15*peek-.23*whistle+.085*shake;
     pen.rotate(tilt);
-    antenna(lean,tilt);
-    panel(-15,-4,30,9,3,orange);
-    panel(-13,-9,26,18,5,shell);
-    panel(-10.7,-6.6,21.4,13,3.8,ink,null);
-    for(const s of [-1,1]) {
-      const eye=s*4.5+dir*1.6+sit*1.3-5*(tripPose?.glance??0)+2.3*peek-4.8*whistle+2.1*shake;
-      if(blink) path(pen,[[eye-1.5,0],[eye+1.5,0]],'#91ebdf',1.4);
-      else panel(eye-1.45,-3,2.9,5,1.4,'#a1fff0',null);
-    }
+    const gaze=dir*1.6+sit*1.3-5*(tripPose?.glance??0)+2.3*peek-4.8*whistle+2.1*shake;
+    helmet(antenna(lean,tilt),gaze,blink);
     if(whistle>.1) {
       disc(pen,-4,3,1.15,shell);
       disc(pen,-4,3,.53,ink);
@@ -4337,7 +4440,7 @@ function punctuation(chord) {
   }
   const drive=projectDrive(), climb=ascent(),pinball=skillPinball(chord,colors);
   const actions=[
-    ['.logo','Launch a miniature solar system','orbit'],
+    ['.logo','Say hello to the little robot','peek'],
     ['#name','Make a loop · Drag ← reverb / delay → · ↕ pitch · Shift-click for all 12 notes','chord'],
     ['#work','Race from IBM SHUmachers to Sheffield Collisions','projects'],
     ['#experience','Climb the experience timeline','timeline'],
@@ -4355,8 +4458,10 @@ function punctuation(chord) {
   stage.className='dot-stage';
   stage.setAttribute('aria-hidden','true');
   const ctx=stage.getContext('2d');
-  let frame, timer;
+  let frame, timer,closePeek;
   function clear() {
+    closePeek?.();
+    closePeek=null;
     $('#contact .folding')?.classList.remove('folding');
     cancelAnimationFrame(frame);
     clearTimeout(timer);
@@ -4382,6 +4487,10 @@ function punctuation(chord) {
     }
     button.onclick=e=>{
       clear();
+      if(effect==='peek') {
+        closePeek=peekBot(button);
+        return;
+      }
       if(effect==='chord') return playNotes(e);
       if(effect==='projects') return drive(button);
       if(effect==='timeline') return climb(button);
@@ -4420,7 +4529,7 @@ function punctuation(chord) {
     }
     const start=performance.now();
     if(effect==='plane') button.classList.add('folding');
-    const duration=effect==='plane'?4300:effect==='orbit'?3200:2200;
+    const duration=effect==='plane'?4300:2200;
     function draw(now) {
       const t=still ? .68 : Math.max(0,Math.min(1,(now-start)/duration));
       if(!button.getClientRects().length || t>=1) return clear();
@@ -4491,17 +4600,6 @@ function dotScene(ctx,effect,t,x,y,w,h,destinations,still) {
         }
       }
     });
-  } else if(effect==='orbit') {
-    const a=x+75*clamp(t*6),b=y+60*clamp(t*6);
-    disc(ctx,a,b,14,orange);
-    for(let i=1;i<=4;i++) {
-      const angle=t*tau*(5-i)+i;
-      ctx.save();ctx.translate(a,b);ctx.rotate(-.5);
-      ctx.beginPath();ctx.ellipse(0,0,27*i,11*i,0,0,tau);
-      ctx.strokeStyle='#f2835599';ctx.lineWidth=1.4;ctx.stroke();
-      disc(ctx,27*i*Math.cos(angle),11*i*Math.sin(angle),3+i,[orange,blue,gold,orange,'#8496bb'][i]);
-      ctx.restore();
-    }
   } else if(effect==='heart') {
     const points=Array.from({length:91},(_,i)=>{
       const a=i*tau/90;
