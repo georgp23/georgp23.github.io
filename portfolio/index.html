@@ -14,6 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700;750;800;850;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="portfolio.css">
   <script defer src="songs.js"></script>
+  <script defer src="shes-not-there.js"></script>
   <script defer src="la-catedral.js"></script>
   <script defer src="galaxy.js"></script>
   <script defer src="portfolio.js"></script>
@@ -98,22 +99,66 @@
         <div class="eyebrow"><i></i><span class="job-title">Machine Learning Engineer</span>
           <button class="song" type="button" aria-label="Play seasonal song" aria-pressed="false" hidden>
             <svg viewBox="0 0 36 36" aria-hidden="true">
-              <circle cx="18" cy="18" r="16.5" pathLength="1"/>
               <path d="M14 23V12l11-2v11m-11-6 11-2"/>
               <ellipse cx="11.5" cy="23" rx="2.5" ry="2"/>
               <ellipse cx="22.5" cy="21" rx="2.5" ry="2"/>
-              <rect x="13" y="13" width="10" height="10" rx="2"/>
+            </svg>
+            <b class="vinyl" aria-hidden="true"></b>
+            <svg class="stylus" viewBox="0 0 36 36" aria-hidden="true">
+              <g>
+                <path d="M34 2v12l-3 7" stroke="#101820" stroke-width="3.5"/>
+                <path d="M34 2v12l-3 7" stroke="#e0dfd3" stroke-width="1.6"/>
+                <path d="M32 19l-1.7 3.6" stroke="#fa582a" stroke-width="3.2"/>
+              </g>
+              <circle cx="34" cy="2" r="2.6" fill="#dfdcd1" stroke="#182533"/>
             </svg>
             <span aria-hidden="true"></span>
           </button>
-          <label class="song-picker" title="Choose music · La Catedral or seasonal song" hidden>
-            <select aria-label="Choose music to play">
-              <option value="season">Seasonal song</option>
-              <optgroup label="La Catedral · Agustín Barrios">
-                <option value="all">La Catedral · All movements</option>
-              </optgroup>
-            </select>
-          </label>
+          <div class="song-picker" hidden>
+            <button type="button" aria-label="Choose a record" title="Choose a record" aria-expanded="false" aria-controls="records">
+              <svg class="sleeves" viewBox="0 0 36 36" aria-hidden="true">
+                <defs>
+                  <linearGradient id="sleeve-paper" x2=".85" y2="1">
+                    <stop stop-color="#fff8e4"/><stop offset=".65" stop-color="#eadcbd"/><stop offset="1" stop-color="#cbbb98"/>
+                  </linearGradient>
+                  <linearGradient id="sleeve-vinyl" x2=".3" y2="1">
+                    <stop stop-color="#101721"/><stop offset=".35" stop-color="#151d28"/>
+                    <stop offset=".47" stop-color="#53606a"/><stop offset=".6" stop-color="#1b222b"/><stop offset="1" stop-color="#070c12"/>
+                  </linearGradient>
+                </defs>
+                <g class="back-sleeve">
+                  <path fill="#315958" d="M6 5h23v23H6z"/>
+                  <path stroke="#a4ccc0" d="M7 6h21M8 7v19"/>
+                  <path fill="#dfb568" d="M10 7h9v2h-9z"/>
+                </g>
+                <g class="middle-sleeve">
+                  <path fill="#af492c" d="M6 6h23v23H6z"/>
+                  <path fill="#e68b50" d="M6 6h23v22H6z"/>
+                  <path stroke="#ffe0a6" d="M7 7h21M8 8v18"/>
+                  <path stroke="#793022" d="M22 9h5m-5 1.5h5"/>
+                </g>
+                <g class="front-sleeve">
+                  <g class="sleeved-disc">
+                    <circle cx="21" cy="20" r="11.2" fill="url(#sleeve-vinyl)" stroke="#090e14"/>
+                    <path d="M21 10a10 10 0 0 1 0 20m0-18.5a8.5 8.5 0 0 1 0 17M21 13a7 7 0 0 1 0 14" stroke="#99a6b0" opacity=".38"/>
+                    <circle cx="21" cy="20" r="4" fill="currentColor"/>
+                    <circle cx="21" cy="20" r="1" fill="#151e27"/>
+                  </g>
+                  <path fill="#443b32" d="M3 9h24v23H3z"/>
+                  <path fill="url(#sleeve-paper)" d="M3 8h24v23H3z"/>
+                  <path fill="#fa582a" d="M5 10h20v19H5z"/>
+                  <circle cx="18.5" cy="16.5" r="4.4" fill="#ffe6ae"/>
+                  <path fill="#a9452d" d="m5 20 6-5 6 6 5-4 3 2v10H5z"/>
+                  <path fill="#234351" d="m5 23 8-6 6 6 6-3v9H5z"/>
+                  <path fill="#eed9ae" d="m9 20 4-3 3.5 3.5-3.6-1.9-1.2 1.2.1-1z"/>
+                  <path fill="#132333" d="m5 23 9 2 11-4v8H5z"/>
+                  <path stroke="#ffeac1" d="M7 26.5h8m-8 1.3h5"/>
+                  <path stroke="#663c25" opacity=".55" d="M4.3 8.5v22M26.6 8.5v22"/>
+                </g>
+              </svg>
+            </button>
+            <div id="records" role="group" aria-label="Choose music to play" hidden></div>
+          </div>
           <button class="piano" aria-pressed="false" aria-label="Play name as piano" title="Enable piano · Hover or tap the letters">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg>
           </button>

@@ -2023,23 +2023,76 @@ function piano(title) {
   function songPlayer(moveDot) {
     const button=$('.song',hero),season=$('#settings').elements.season;
     if(!AudioEngine || typeof seasonalSongs==='undefined') return;
-    const picker=$('.song-picker select',hero);
-    if(typeof laCatedral!=='undefined') {
-      laCatedral.forEach(({title},i)=>$('optgroup',picker).append(new Option(title,i)));
-      picker.parentElement.hidden=false;
+    const picker=$('.song-picker',hero),choose=$('button',picker),records=$('#records',picker);
+    let selection='season';
+    function addRecord(value,title,detail,colour) {
+      const record=document.createElement('button');
+      record.type='button';
+      record.value=value;
+      record.style.setProperty('--label',colour);
+      record.innerHTML='<b class="vinyl" aria-hidden="true"></b><span></span><em></em>';
+      $('span',record).textContent=title;
+      $('em',record).textContent=detail;
+      record.onclick=()=>{
+        selection=value;
+        showRecords(false);
+        button.focus({preventScroll:true});
+        play();
+      };
+      records.append(record);
     }
-    const seasonal=()=>picker.value==='season';
-    const current=()=>seasonal()?seasonalSongs[season.value]:laCatedral[picker.value==='all'?0:picker.value];
+    function showRecords(open) {
+      records.hidden=!open;
+      choose.setAttribute('aria-expanded',String(open));
+      if(open) $('[aria-current=true]',records).focus({preventScroll:true});
+    }
+    if(typeof laCatedral!=='undefined') {
+      addRecord('season','','Seasonal song','var(--orange)');
+      addRecord('zombies',shesNotThere.title,shesNotThere.artist,'#ce95c0');
+      addRecord('all','La Catedral','All three movements','#edbb58');
+      const colours=['#71b8b2','#ec947d','#90a9d3'];
+      laCatedral.forEach(({title},i)=>addRecord(String(i),title,'La Catedral',colours[i]));
+      picker.hidden=false;
+      choose.onclick=()=>showRecords(records.hidden);
+      picker.onkeydown=e=>{
+        if(records.hidden) return;
+        if(e.key==='Escape') {
+          showRecords(false);
+          choose.focus({preventScroll:true});
+        } else if(e.key==='ArrowUp' || e.key==='ArrowDown') {
+          e.preventDefault();
+          const items=all('button',records),delta=e.key==='ArrowUp'?-1:1;
+          items[(items.indexOf(e.target)+delta+items.length)%items.length].focus();
+        }
+      };
+      function dismiss(e) {
+        if(!records.hidden && !picker.contains(e.target)) showRecords(false);
+      }
+      document.addEventListener('pointerdown',dismiss);
+      document.addEventListener('focusin',dismiss);
+    }
+    const seasonal=()=>selection==='season';
+    function current() {
+      if(seasonal()) return seasonalSongs[season.value];
+      if(selection==='zombies') return shesNotThere;
+      return laCatedral[selection==='all'?0:selection];
+    }
     let movement;
     function label() {
       const score=movement ?? current();
       button.hidden=!score;
       if(!score) return;
       const name=seasonal()?`${season.value} · ${score.title}`:
-        picker.value==='all' && !movement?'La Catedral':score.title;
+        selection==='all' && !movement?'La Catedral':score.title;
+      for(const record of records.children) {
+        const selected=record.value===selection;
+        record.setAttribute('aria-current',String(selected));
+        if(selected) button.style.setProperty('--label',record.style.getPropertyValue('--label'));
+        if(record.value==='season') $('span',record).textContent=`${season.value} · ${seasonalSongs[season.value].title}`;
+      }
       $('span',button).textContent=name;
       button.setAttribute('aria-pressed',String(!!stopSong));
-      button.setAttribute('aria-label',`${stopSong?'Stop':'Play'} ${name}`);
+      button.setAttribute('aria-label',`${stopSong?'Stop':'Play'} ${name}${score.artist?' by '+score.artist:''}`);
     }
     function readNote(name) {
       const index=notes.indexOf(name);
@@ -2059,10 +2112,13 @@ function piano(title) {
         if(!score.patterns && !i) parts.keys=tones.slice(1);
         if(token!=='-') parts.lead=token==='.'?[]:token.split('+').map(readNote);
         const offset=i%2 && lead.length%2===0 ? (score.swing ?? 0) : 0;
-        return {at:(i+offset)/lead.length,parts,hit:drums[i]};
+        return {at:(i+offset)/lead.length,parts,hit:drums[i],slot:i};
       });
       const [from,to]=Array.isArray(shift)?shift:[shift,shift];
-      return {steps,space:effect/100,from:from*100,to:to*100};
+      // The merged score has short cells with silent accompaniment. Keep
+      // attacks and drum hits active until the next event, even on slow frames.
+      const events=score.tieLead?steps.filter(s=>!s.slot || s.parts.lead || /[LMH]/.test(s.hit)):steps;
+      return {steps:events,space:effect/100,from:from*100,to:to*100};
     }
     function playParts(parts,when,step,energy) {
       const accent=step===0 ? 1.09 : step%2 ? .86 : 1;
@@ -2094,8 +2150,8 @@ function piano(title) {
         label();
       };
       label();
-      if(!seasonal()) {
-        const suite=picker.value==='all'?laCatedral:[score];
+      if(score.events) {
+        const suite=selection==='all'?laCatedral:[score];
         const length=suite.reduce((sum,s)=>sum+s.cells*60/s.bpm,0);
         let section=0,offset=0,next=0,releaseAt=Infinity;
         // A cell can be shorter than two frames. Schedule every crossed attack
@@ -2155,14 +2211,15 @@ function piano(title) {
         const previous=bars[index-1]?.space ?? 0;
         const glide=(1-Math.cos(Math.PI*Math.min(1,progress*duration/glideSeconds)))/2;
         const fade=index===bars.length-1?Math.min(1,(1-progress)*duration/glideSeconds):1;
-        const effect=(previous+(bar.space-previous)*glide)*fade;
-        const {at,parts,hit}=bar.steps[step];
+        const effect=score.tieLead?bar.space:(previous+(bar.space-previous)*glide)*fade;
+        const {at,parts,hit,slot}=bar.steps[step];
         const when=Math.max(audio.currentTime,start+(index+at)*duration);
         const attack=index!==barIndex || step!==stepIndex;
         // Lift the previous keys before moving the shared pitch control.
         if(attack) {
           for(const [i,voice] of voices) {
-            if(index!==barIndex || voice.part in parts) release(i,voices,when);
+            const tied=score.tieLead && voice.part==='lead' && !parts.lead;
+            if(!tied && (index!==barIndex || voice.part in parts)) release(i,voices,when);
           }
         }
         const pitch=bar.to+(bar.from-bar.to)*Math.max(0,1-progress*duration/glideSeconds)**2;
@@ -2171,7 +2228,7 @@ function piano(title) {
         else if(Math.abs(spaceAmount-effect)>.0001 || bend!==Math.round(pitch)) moveDot(effect,pitch,null);
         if(attack) {
           const energy=score.dynamics?.[Math.floor(index/4)] ?? 1;
-          playParts(parts,when,step,energy);
+          playParts(parts,when,slot,energy);
           sync();
           if(hit && 'LMH'.includes(hit)) playLandscapeHit(hit,hits++,when);
           barIndex=index;
@@ -2183,10 +2240,8 @@ function piano(title) {
       tick();
     }
     button.onclick=()=>stopSong?silence():play();
-    picker.onchange=play;
     function changeSong() {
-      if(!seasonal()) return;
-      if(stopSong) play();
+      if(seasonal() && stopSong) play();
       else label();
     }
     season.addEventListener('input',changeSong);
