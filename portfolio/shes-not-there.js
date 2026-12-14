@@ -8,7 +8,7 @@
 // The PDF transcription is manual; ties and rapid subdivisions are approximated. No engine changes.
 
 const shesNotThere = {
-  title: "She's Not There", artist: "The Zombies", tieLead: true, bpm: 528, beats: 1, swing: 0,
+  title: "She's Not There", artist: "The Zombies", tieLead: true, danceBpm: 132, bpm: 528, beats: 1, swing: 0,
   dynamics: [
     0.885, 0.86, 0.86, 0.86, 0.885, 0.86, 0.86, 0.86, 0.885, 0.86, 0.86, 0.86, 0.885, 0.86, 0.86, 0.86,
     0.885, 0.86, 0.86, 0.86, 0.915, 0.89, 0.89, 0.89, 0.915, 0.89, 0.89, 0.89, 0.915, 0.89, 0.89, 0.89,

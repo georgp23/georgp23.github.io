@@ -1747,9 +1747,536 @@ function instrumentEffects(audio,master) {
   return {input,apply,tempo};
 }
 
+const danceStart=20;
+// Onset, frequency, duration, final pitch ratio, optional pickup ratio.
+const whistlePhrase=[[0,1319,.17,1.03,.79],[.26,1245,.22,.96,1.02],[1.02,1047,1.14,.74,1.14]];
+const whistleDelay=8.2;
+
+// Two quick notes, a pause and a long falling whistle. Schedule
+// the phrase on the instrument clock so it stays smooth between frames.
+function robotWhistle(audio) {
+  const tone=audio.createOscillator(),env=audio.createGain(),gate=audio.createGain();
+  const start=audio.currentTime+whistleDelay, pitch=tone.frequency;
+  tone.connect(env).connect(gate).connect(space.input);
+  env.gain.value=0;
+  function note(at,hz,length,fall,scoop=.91) {
+    const t=start+at;
+    const glide=Math.min(.2,length*.32);
+    pitch.setValueAtTime(hz*scoop,t);
+    pitch.exponentialRampToValueAtTime(hz*1.012,t+glide);
+    pitch.exponentialRampToValueAtTime(hz,t+glide+.04);
+    for(let dt=glide+.08;dt<length*.62;dt+=.04) {
+      pitch.linearRampToValueAtTime(hz*(1+.006*Math.sin(tau*5.3*dt)),t+dt);
+    }
+    pitch.exponentialRampToValueAtTime(hz*fall,t+length);
+    env.gain.setValueAtTime(0,t);
+    env.gain.linearRampToValueAtTime(.034,t+.055);
+    env.gain.linearRampToValueAtTime(.024,t+length*.7);
+    env.gain.linearRampToValueAtTime(0,t+length);
+  }
+  for(const entry of whistlePhrase) note(...entry);
+  const [last,,duration]=whistlePhrase.at(-1);
+  tone.start(start);
+  tone.stop(start+last+duration+.01);
+  tone.onended=()=>gate.disconnect();
+  return ()=>{
+    gate.gain.setTargetAtTime(0,audio.currentTime,.005);
+    tone.stop(audio.currentTime+.03);
+  };
+}
+
+// A tiny guest performer. All choreography is in song beats, including the
+// landing and the foot swings, so a dropped frame never puts it out of time.
+function beatBot(bpm) {
+  const logo=$('.logo .dot'),seat=$('.eyebrow i');
+  const button=document.createElement('button');
+  button.className='bot-button';
+  button.type='button';
+  button.setAttribute('aria-label','Dismiss the dancing robot');
+  const canvas=document.createElement('canvas'),pen=canvas.getContext('2d');
+  canvas.className='beat-bot';
+  canvas.setAttribute('aria-hidden','true');
+  button.append(canvas);
+  button.onclick=e=>{if(!dragged || !e.detail) stop();};
+  const ink='#112130',shell='#ffefce',steel='#8ca4ad',orange='#ff622b';
+  const mix=(a,b,t)=>a+(b-a)*t;
+  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+  let route,lastX,lastY,retired=false,freeFrame,freeStart;
+  function measure() {
+    const dot=logo.getBoundingClientRect(),rail=seat.getBoundingClientRect();
+    const floor=$('header').getBoundingClientRect().bottom-1;
+    const scale=Math.min(.88,(rail.top+scrollY-floor-10)/59);
+    const x=dot.left+dot.width*.63,y=dot.top+dot.height*.77;
+    const end=rail.left+rail.width/2;
+    const edge=($('#navigation').getBoundingClientRect().left || $('.theme').getBoundingClientRect().left);
+    const label=$('.song span').getBoundingClientRect();
+    // Choose a clear vertical lane through both the nav and the song label.
+    const right=Math.max(x+7,Math.min(edge-27*scale,(label.width?label.left:$('.song').getBoundingClientRect().left)-30*scale,x+174*scale));
+    const size=96*scale;
+    lastX=lastY=null;
+    canvas.width=canvas.height=Math.ceil(size*devicePixelRatio);
+    canvas.style.width=canvas.style.height=`${size}px`;
+    pen.lineCap=pen.lineJoin='round';
+    return {x,y,end,right,scale,floor,seatY:rail.top+1+scrollY};
+  }
+  function invalidate() { cancelFetch();route=null; }
+  function stop() {
+    retired=true;
+    cancelFetch();
+    cancelAnimationFrame(freeFrame);
+    button.remove();
+    logo.classList.remove('dancing');
+    window.removeEventListener('resize',invalidate);
+    window.removeEventListener('scroll',wake);
+    window.removeEventListener('resize',wake);
+    route=null;
+  }
+  function wake() {
+    if(!freeFrame && !retired) freeFrame=requestAnimationFrame(coast);
+  }
+  function coast(now) {
+    freeFrame=null;
+    draw((now-freeStart)/1000);
+    if(freeStart!=null && !button.hidden) wake();
+  }
+  function finish() {
+    if(!button.isConnected) return;
+    freeStart=performance.now()-pulse*1000;
+    window.addEventListener('scroll',wake,{passive:true});
+    window.addEventListener('resize',wake);
+    wake();
+  }
+  // The trip belongs to a single explicit stop. Use the existing idle clock
+  // for the wait, the walk and the handoff to the audio clock.
+  const player=$('.song'),sleeves=$('.song-picker');
+  let trip,grab,dragged=false,replaying=false,perched=false,returnX,returnDeck;
+  function cancelFetch() {
+    if(!trip) return;
+    trip.stopWhistle?.();
+    trip.disc?.remove();
+    player.classList.remove('cueing');
+    player.style.removeProperty('--cue-angle');
+    sleeves.classList.remove('fetching');
+    button.classList.remove('fetching');
+    trip=null;
+    grab=null;
+  }
+  function fetchRecord(restart) {
+    if(retired || !button.isConnected || button.hidden || document.hidden) return;
+    const settling=route && (Math.abs(lastX-route.end)>2 || Math.abs(lastY+scrollY-route.seatY)>3);
+    trip={since:pulse,start:pulse+11,restart,settling,fromX:lastX,fromY:lastY+scrollY,
+      stopWhistle:soundContext && robotWhistle(soundContext)};
+    perched=true;
+    button.classList.add('fetching');
+  }
+  button.onpointerdown=e=>{
+    dragged=false;
+    if(!trip || e.button!==0) return;
+    grab={x:e.clientX,y:e.clientY,dx:lastX-e.clientX,dy:lastY-e.clientY};
+    button.setPointerCapture(e.pointerId);
+  };
+  button.onpointermove=e=>{
+    if(!grab) return;
+    if(!dragged && Math.hypot(e.clientX-grab.x,e.clientY-grab.y)<5) return;
+    if(!dragged) trip.stopWhistle?.();
+    dragged=true;
+    button.style.transform=`translate3d(${e.clientX+grab.dx}px,${e.clientY+grab.dy}px,0)`;
+  };
+  button.onlostpointercapture=()=>{
+    if(!grab) return;
+    grab=null;
+    if(dragged) {
+      perched=true;
+      cancelFetch();
+      lastX=null;
+    }
+  };
+  function errand(t,rail,scale) {
+    if(!trip.disc) {
+      const stack=sleeves.getBoundingClientRect(),deck=player.getBoundingClientRect();
+      const disc=document.createElement('b');
+      disc.className='vinyl carried';
+      disc.style.setProperty('--label',player.style.getPropertyValue('--label'));
+      disc.hidden=true;
+      document.body.append(disc);
+      Object.assign(trip,{disc,stack:stack.left+stack.width/2,deck:deck.left+deck.width/2,
+        x:lastX,y:lastY-rail});
+      perched=true;
+    }
+    const {disc,stack,deck,x,y}=trip;
+    // Freeze halfway for a furtive glance back at the seat.
+    const glance=ease((t-2.4)/.25)*ease((3.35-t)/.25);
+    // Stretch the last eight steps and let the final tiptoes slow to a stop.
+    const approach=Math.min(1,Math.max(0,(t-3.15)/3.5));
+    const walk=.5*(ease((t-.55)/2)+ease(approach*(1.45-.45*approach)));
+    const pickup=t-6.75;
+    const rise=ease(t/.65),carry=ease((pickup-.75)/1.6);
+    const lift=ease(pickup/.85),place=ease((pickup-1.95)/.65),needle=ease((pickup-2.9)/.95);
+    const steps=walk*16+carry*2;
+    const sneak=Math.sqrt(Math.sin(Math.PI*walk))+Math.sqrt(Math.sin(Math.PI*carry));
+    const bob=Math.sin(steps*Math.PI);
+    const px=mix(x,stack-6,walk)-carry*(stack-deck-17);
+    const py=rail+mix(y,-26-3*bob*bob,rise);
+    const discX=mix(stack,deck,carry),discY=rail-22*lift*(1-place);
+    if(pickup>=0 && pickup<2.6) {
+      sleeves.classList.add('fetching');
+      disc.hidden=false;
+      disc.style.transform=`translate(${discX-18}px,${discY-18}px) scale(${.5+.5*lift})`;
+    }
+    if(pickup>=2.6) {
+      disc.hidden=true;
+      player.classList.add('cueing');
+      player.style.setProperty('--cue-angle',`${-49+43*needle}deg`);
+    }
+    if(pickup>=3.85) {
+      const restart=trip.restart;
+      cancelFetch();
+      cancelAnimationFrame(freeFrame);
+      window.removeEventListener('scroll',wake);
+      window.removeEventListener('resize',wake);
+      freeStart=null;
+      replaying=true;
+      returnX=px;
+      returnDeck=deck;
+      hits.fill(-1);
+      restart();
+      return;
+    }
+    const reach=ease((pickup+.3)/.4);
+    const handX=mix(discX+10,deck+13+17*(1-needle),place);
+    const handY=mix(discY-9,rail-6+10*needle,place);
+    return {px,py,steps,sneak,bob,rise,reach,glance,deck:pickup>=2.6?deck:null,
+      handX:(handX-px)/scale,handY:(handY-py)/scale};
+  }
+  function panel(x,y,w,h,r,fill,outline=ink) {
+    pen.beginPath();
+    pen.roundRect(x,y,w,h,r);
+    pen.fillStyle=fill;pen.fill();
+    if(outline) {pen.lineWidth=1.5;pen.strokeStyle=outline;pen.stroke();}
+  }
+  function joint(points) {
+    path(pen,points,ink,4.2);
+    path(pen,points,steel,2);
+    disc(pen,...points[1],2.3,ink);
+    disc(pen,...points[1],1, shell);
+  }
+  // Beat, torso tilt, head tilt, then left and right elbow/hand positions.
+  // Pairs of matching poses hold a lock; staggered joints pass the wave across.
+  const arms=[
+    [0,0,0, -11,-5,-13,0, 11,-5,13,0],
+    [1.8,0,0, -11,-5,-13,0, 11,-5,13,0],
+    [2,-.05,0, -14,-10,-22,-10, 11,-5,13,0],
+    [2.5,-.12,.08, -14,-11,-20,-18, 12,-6,14,-1],
+    [3,-.06,.14, -15,-16,-22,-11, 13,-8,19,-6],
+    [3.5,.04,-.16, -14,-10,-22,-9, 14,-10,22,-9],
+    [4,.09,-.14, -12,-7,-18,-4, 15,-16,22,-11],
+    [4.5,.12,-.05, -11,-5,-13,0, 14,-11,20,-18],
+    [5,-.18,.12, -13,-5,-7,-3, 15,-16,21,-24],
+    [5.55,-.18,.12, -13,-5,-7,-3, 15,-16,21,-24],
+    [6,.08,0, -12,-5,-9,-1, 12,-6,16,-11],
+    [9.75,.08,0, -12,-5,-9,-1, 12,-6,16,-11],
+    [10,0,0, -15,-10,-15,-18, 15,-10,15,-2],
+    [10.65,0,0, -15,-10,-15,-18, 15,-10,15,-2],
+    [11,.12,-.12, -15,-10,-15,-2, 15,-10,15,-18],
+    [11.65,.12,-.12, -15,-10,-15,-2, 15,-10,15,-18],
+    [12,-.12,.12, -15,-10,-15,-18, 15,-10,15,-2],
+    [12.65,-.12,.12, -15,-10,-15,-18, 15,-10,15,-2],
+    [13,0,0, -14,-10,-21,-10, 14,-10,21,-10],
+    [13.85,.18,-.08, -11,-3,-14,1, 11,-3,14,1],
+    [14.25,-.1,0, -14,-13,-18,-19, 14,-13,18,-19],
+    [14.7,0,0, -11,-4,-8,2, 11,-4,8,2],
+    [15.3,0,0, -11,-4,-8,2, 11,-4,8,2],
+    [15.87,0,0, -14,-10,-21,-13, 14,-10,21,-13],
+    [16.2,-.17,.1, -11,-4,-16,0, 13,-8,20,-10],
+    [17,-.16,.1, -13,-6,-18,-2, 15,-12,15,-21],
+    [21.6,-.16,.1, -13,-6,-18,-2, 15,-12,15,-21],
+    [22.5,.19,-.18, -15,-15,-22,-22, 13,-6,9,-2],
+    [23.4,.19,-.18, -15,-15,-22,-22, 13,-6,9,-2],
+    [24,0,0, -12,-5,-16,-3, 12,-5,16,-3],
+    [26,0,0, -10,-5,-12,0, 10,-5,12,0]
+  ];
+  const poseAt=new Float64Array(11);
+  const hits=[-1,-1,-1];
+  let tapRail=0,stand=0,solo=0,accent=0,pulse=0;
+  let tip=0,velocity=0,lastTime=-1;
+  function antenna(lean,tilt) {
+    // Let the tip follow the helmet with a short, damped overshoot.
+    const anchor=22*Math.sin(lean)+17*Math.sin(lean+tilt);
+    let dt=pulse-lastTime;
+    lastTime=pulse;
+    if(dt>.1 || dt<0) {
+      tip=anchor;
+      velocity=0;
+    } else while(dt>0) {
+      const step=Math.min(dt,1/120);
+      velocity+=((anchor-tip)*200-velocity*12)*step;
+      tip+=velocity*step;
+      dt-=step;
+    }
+    const bend=Math.max(-4,Math.min(4,tip-anchor));
+    const top=-17+.075*bend*bend;
+    pen.beginPath();
+    pen.moveTo(0,-8);
+    pen.quadraticCurveTo(0,-13,bend,top);
+    pen.strokeStyle=steel;pen.lineWidth=1.8;pen.stroke();
+    disc(pen,bend,top,2.5,ink);disc(pen,bend,top,1.8,orange);
+  }
+  function hit(code,seconds) {
+    hits['LMH'.indexOf(code)]=seconds;
+  }
+  function chest() {
+    panel(-5,-10,10,7,2,orange,null);
+    for(let i=0;i<3;i++) {
+      const h=1.6+3.7*ease(1-(pulse-hits[i])/.32);
+      panel(-3.4+i*2.7,-4-h,1.6,h,.6,ink,null);
+    }
+  }
+  let cue=0;
+  function pose(b,dir,air,sit,drop,height,stride,sway,nod,blink,tripPose) {
+    while(cue<arms.length-2 && b>=arms[cue+1][0]) cue++;
+    const a=arms[cue],z=arms[cue+1],f=ease((b-a[0])/(z[0]-a[0]));
+    for(let i=1;i<poseAt.length;i++) poseAt[i]=mix(a[i],z[i],f);
+    const swing=Math.sin(Math.PI*b/2),groove=(1-sit)*(1-air);
+    const run=ease(b-5.5)*ease(10-b),slide=ease(b-16)*ease(23-b);
+    // Two quarter notes per dance count. Alternate the forward boot on
+    // the beat, then let the weight shift reach the shoulders a little later.
+    const seated=sit*(1-stand)*(1-(tripPose?.rise??0)),rhythm=tau*b;
+    const strength=seated*(.8+.2*Math.cos(rhythm/8))*(freeStart && sit===1 ? .55 : 1);
+    const dangle=strength*Math.cos(rhythm);
+    const rock=strength*Math.cos(rhythm-.36);
+    const lean=tripPose ? tripPose.rise*(dir*.22+tripPose.bob*.06)*(1-tripPose.reach)
+      : poseAt[1]+groove*swing*.045+stand*Math.sin(Math.PI*b)*.12-.037*rock;
+    for(const s of [-1,1]) {
+      if(tripPose) {
+        const {bob,sneak,steps,rise}=tripPose;
+        const high=Math.max(0,s*bob)*sneak;
+        const toe=s*5+dir*s*7*Math.cos(Math.PI*steps)*sneak;
+        const foot=12+rise*(2-8*high);
+        joint([[s*3,0],[toe*.5+s*3+dir*(3+5*high)*rise,5-6*high],[toe,foot]]);
+        pen.save();pen.translate(toe,foot);pen.rotate(dir*rise*(.55+.35*high));
+        panel(-3.5,-1.5,7,3.6,1.6,orange);
+        pen.restore();
+        continue;
+      }
+      // One boot stays planted while the other travels. Raise the knee on
+      // the running man; roll onto the toe for the backwards glide.
+      const phase=(b+(s===1?.5:0))%1;
+      const lift=stride && phase>.5?Math.sin(tau*(phase-.5)):0;
+      const tap=Math.max(0,-s*swing)*ease(b-1)*ease(6-b);
+      const kick=s===1?ease((b-22)*2)*ease((23.8-b)*2):0;
+      const reach=stride*(Math.abs(phase-.5)-.25)*2;
+      const heel=stand*Math.max(0,s*Math.sin(Math.PI*b));
+      const forward=Math.max(0,s*dangle);
+      const toe=mix(s*(5+2*tap+kick*9)+reach-sway,s*(5+heel*2)+2.2*dangle,sit);
+      const foot=mix(height-2-lift*(3+5*run-slide)-1.6*tap-air*9-7*kick,
+        mix(12-3.2*forward,height-2-heel*2,stand),sit);
+      const knee=[mix(toe*.48+s*(3+3*air+4*drop)+run*lift*5,s*(4+stand*2+heel*2)+rock*.55,sit),
+        mix(6-drop*3-lift*(2+5*run)-air*5,4+stand*2-forward,sit)];
+      joint([[s*3,0],knee,[toe,foot]]);
+      pen.save();pen.translate(toe,foot);pen.rotate(s*(tap*.25+air*.35+heel*.35)+lift*(slide*.8-run*.45)-kick*.5+dangle*.14);
+      panel(-3.5,-1.5,7,3.6,1.6,orange);
+      pen.restore();
+    }
+    // Mask only the legs behind the platter. The hand still reaches over
+    // the vinyl to lower the needle, and the boots pass behind it on exit.
+    if(tripPose?.deck!=null && Math.abs(tripPose.deck-tripPose.px)<36) {
+      const {deck,px,py}=tripPose;
+      pen.save();
+      pen.globalCompositeOperation='destination-out';
+      disc(pen,(deck-px)/route.scale,(route.seatY-scrollY-py)/route.scale,18/route.scale,ink);
+      pen.restore();
+    }
+    pen.save();
+    pen.rotate(lean);
+    for(const s of [-1,1]) {
+      const i=s<0?3:7,pump=run*s*Math.sin(tau*b);
+      const elbow=[poseAt[i]+pump*3,poseAt[i+1]-pump*3];
+      const hand=[poseAt[i+2]+pump*4,poseAt[i+3]-pump*6];
+      if(s===-1) {
+        hand[1]-=tapRail*4;
+        elbow[1]-=tapRail*1.5;
+      }
+      if(stand) {
+        const roll=stand*(1+s*Math.sin(Math.PI*b));
+        elbow[0]+=s*3*stand;
+        elbow[1]-=roll*2;
+        hand[0]+=s*4*stand;
+        hand[1]-=stand*3+roll*5;
+        if(s===1) {
+          hand[0]+=4*accent;
+          hand[1]-=9*accent;
+          elbow[1]-=5*accent;
+        }
+        // Play along with the keyboard solo, alternating the wrists.
+        if(solo) {
+          hand[0]=mix(hand[0],s*10,solo);
+          hand[1]=mix(hand[1],-3+s*2.5*Math.sin(tau*b),solo);
+        }
+      }
+      if(tripPose) {
+        const {rise,bob,reach,handX,handY}=tripPose;
+        elbow[0]=s*12;
+        elbow[1]=-5-rise*3;
+        hand[0]=s*14+dir*rise*3;
+        hand[1]=rise*(-14+s*bob*4);
+        if(s===1) {
+          hand[0]=mix(hand[0],handX,reach);
+          hand[1]=mix(hand[1],handY,reach);
+          elbow[0]=mix(elbow[0],handX*.55+6,reach);
+          elbow[1]=mix(elbow[1],handY*.5-4,reach);
+        }
+      }
+      joint([[s*6,-10],elbow,hand]);
+      disc(pen,...hand,3.3,ink);disc(pen,...hand,2.3,orange);
+    }
+    panel(-7,-13,14,14,4,shell);
+    chest();
+    pen.translate(0,-22+.7*(groove+nod)*Math.cos(Math.PI*(b-.12))+.32*rock*rock);
+    // A disapproving double shake, two increasingly intent looks, then
+    // conspicuous innocence. Leave a quiet beat between each reaction.
+    const wait=trip?pulse-trip.since:0;
+    let shake=0,peek=0,whistle=0;
+    if(trip && wait<11) {
+      const no=wait-(trip.settling?1.25:.28);
+      shake=ease(no/.24)*ease((1.48-no)/.38)*Math.sin(tau*no/.74);
+      peek=ease((wait-3.35)/.26)*ease((4.32-wait)/.29)
+        +ease((wait-5.35)/.32)*ease((7.14-wait)/.36);
+      whistle=ease((wait-7.94)/.4)*ease((10.72-wait)/.44);
+    }
+    pen.translate(1.9*shake,0);
+    const tilt=poseAt[2]+.05*nod*swing-.017*rock-.35*(tripPose?.glance??0)+.15*peek-.23*whistle+.085*shake;
+    pen.rotate(tilt);
+    antenna(lean,tilt);
+    panel(-15,-4,30,9,3,orange);
+    panel(-13,-9,26,18,5,shell);
+    panel(-10.7,-6.6,21.4,13,3.8,ink,null);
+    for(const s of [-1,1]) {
+      const eye=s*4.5+dir*1.6+sit*1.3-5*(tripPose?.glance??0)+2.3*peek-4.8*whistle+2.1*shake;
+      if(blink) path(pen,[[eye-1.5,0],[eye+1.5,0]],'#91ebdf',1.4);
+      else panel(eye-1.45,-3,2.9,5,1.4,'#a1fff0',null);
+    }
+    if(whistle>.1) {
+      disc(pen,-4,3,1.15,shell);
+      disc(pen,-4,3,.53,ink);
+      for(let i=0;i<whistlePhrase.length;i++) {
+        const [at]=whistlePhrase[i];
+        const pair=whistlePhrase[i+1]?.[0]-at<.38;
+        if(pair) i++;
+        const u=(wait-whistleDelay-at)/1.15;
+        if(u<=0 || u>=1) continue;
+        pen.save();
+        pen.globalAlpha=ease(u*4)*ease((1-u)*3)*whistle;
+        pen.translate(-6-25*u,3-13*u-9*u*u);
+        pen.rotate(.23+.12*Math.sin(tau*u));
+        pen.scale(.55+.55*ease(u*2),.55+.55*ease(u*2));
+        pen.fillStyle=orange;
+        pen.beginPath();
+        pen.ellipse(0,0,2.8,1.85,-.4,0,tau);
+        if(pair) {
+          pen.moveTo(7,-1.5);
+          pen.ellipse(7,-1.5,2.8,1.85,-.4,0,tau);
+        }
+        pen.fill();
+        pen.beginPath();
+        pen.moveTo(2,-.5);pen.lineTo(2,-10);
+        if(pair) {
+          pen.lineTo(9,-11.5);pen.lineTo(9,-2);
+          pen.moveTo(2,-8.6);pen.lineTo(9,-10.1);
+        } else {
+          pen.bezierCurveTo(2,-7,8,-7,5.5,-3.8);
+        }
+        pen.strokeStyle=orange;pen.lineWidth=1.65;pen.stroke();
+        pen.restore();
+      }
+    } else path(pen,[[-1.5,2.7],[0,3.5],[1.5,2.7]],shell,1);
+    pen.restore();
+  }
+  function draw(seconds) {
+    if(retired || (!replaying && seconds<danceStart)) return;
+    if(document.documentElement.classList.contains('still')) return stop();
+    if(!button.isConnected) {
+      document.body.append(button);
+      window.addEventListener('resize',invalidate);
+    }
+    const {x,y,end,right,scale,floor,seatY}=route ??= measure();
+    // Dance in half-time: each choreographed count spans two song beats.
+    const b=perched?26+seconds*bpm/120:(seconds-danceStart)*bpm/120;
+    const open=ease(b/2),jump=Math.min(1,Math.max(0,(b-14)/2));
+    const air=4*jump*(1-jump),sit=ease((b-24)/2);
+    const crouch=ease((b-13.35)/.4)*ease((14-b)/.25);
+    const impact=ease((b-16)/.23)*ease((16.94-b)/.71);
+    const drop=.72*crouch+impact;
+    const rail=seatY-scrollY;
+    const hidden=rail<floor+30*scale || document.body.classList.contains('immersed') || $('#navigation').classList.contains('open');
+    if(button.hidden!==hidden) button.hidden=hidden;
+    logo.classList.toggle('dancing',!hidden);
+    if(hidden) {cancelFetch();pulse=seconds;return;}
+    if(grab) return;
+    // Keep the seated groove on the song clock, including on high-refresh displays.
+    if(sit===1 && seconds-pulse<(freeStart?1/30:1/60)-.001 && rail-scale===lastY) return;
+    pulse=seconds;
+    let tripPose;
+    if(trip && seconds>=trip.start) {
+      tripPose=errand(seconds-trip.start,rail,scale);
+      if(!tripPose) return;
+    } else if(trip?.settling && seconds-trip.since<1.4) {
+      // An early stop can catch the dancer anywhere along the header.
+      const settle=ease((seconds-trip.since)/1.4);
+      const hop=Math.min(1,Math.hypot(trip.fromX-end,trip.fromY-seatY)/40)*Math.sin(Math.PI*settle);
+      tripPose={px:mix(trip.fromX,end,settle),py:mix(trip.fromY-scrollY,rail-scale,settle)-hop*14,
+        steps:0,bob:0,rise:hop,sneak:0,reach:0,handX:0,handY:0};
+    } else if(replaying && seconds<3.5) {
+      const walk=ease(seconds/3),steps=walk*16,rise=ease((3.5-seconds)/.6);
+      const bob=Math.sin(steps*Math.PI);
+      tripPose={px:mix(returnX,end,walk),py:rail-mix(scale,26+3*bob*bob,rise),deck:returnDeck,
+        steps,bob,rise,sneak:Math.sqrt(Math.sin(Math.PI*walk)),reach:0,handX:0,handY:0};
+    }
+    // Score measures are one-based, four beats each. Rise on the pickup
+    // so the first heel lands on the downbeat, then settle back on the rail.
+    const bar=1+seconds*bpm/240;
+    const phrase=(from,to)=>ease((bar-from)*4+1)*ease((to-bar)*4);
+    const chorus=(replaying?phrase(22,24):0)+phrase(49,51)+phrase(73,76);
+    solo=freeStart?0:phrase(56,58);
+    stand=freeStart?0:chorus+phrase(29,31)+phrase(45,46)+solo+phrase(63,65);
+    accent=freeStart?0:chorus*Math.max(0,Math.sin(Math.PI*b));
+    tapRail=freeStart?0:(phrase(37,39)+phrase(72,73))*(.5-.5*Math.cos(tau*b*(bar>=72?4:2)));
+    const nod=freeStart?0:(replaying?phrase(20,22):0)+phrase(26,28)+phrase(41,44)+phrase(53,55)+phrase(60,62)+phrase(69,72);
+    const blink=b%12>11.76 || drop>.8;
+    const dir=ease((b-4)/2)-2*ease((b-13)/2)+2*ease(b-16)-ease(b-22);
+    const first=Math.min(right,x+32*scale);
+    const returning=b>=16;
+    // Plant both feet before takeoff and give the knees a beat to recover.
+    const count=Math.min(7,Math.max(0,b-(returning?17:6)));
+    const distance=returning?end-right:right-first;
+    const stride=distance/(7*scale)*ease(count*2)*ease((7-count)*2);
+    const sway=1.7*Math.sin(b*Math.PI/2)*(1-sit)*(ease(14-b)+ease(b-16));
+    const base=(returning?right:first)+count*distance/7;
+    const px=tripPose?.px ?? mix(x,base+sway*scale,open);
+    const height=15-.65*(1+Math.cos(tau*b))-6*drop+1.5*Math.sin(tau*b)*ease(b-6)*ease(10-b);
+    const ground=mix(floor,rail-10*(1-sit),jump*jump)-air*scale*18;
+    const py=tripPose?.py ?? mix(y,ground-scale*mix(height,1,sit*(1-stand)),open)-Math.sin(open*Math.PI)*4;
+    if(px!==lastX || py!==lastY) {
+      lastX=px;lastY=py;
+      button.style.transform=`translate3d(${px}px,${py}px,0)`;
+    }
+    const k=canvas.width/96;
+    pen.setTransform(k,0,0,k,48*k,48*k);
+    pen.clearRect(-48,-48,96,96);
+    if(open<1) disc(pen,0,0,(1-open)*4/scale,orange);
+    if(open>0) {
+      pen.scale(open,open);
+      if(jump>0 && jump<1) {
+        pen.translate(0,-10);
+        pen.rotate(-tau*ease((jump-.1)/.8));
+        pen.translate(0,10);
+      }
+      pose(tripPose?26:b,tripPose?(replaying?-1:1):dir,tripPose?0:air,tripPose?1:sit,drop,height,stride,sway,nod,blink,tripPose);
+    }
+  }
+  return {draw,stop,hit,finish,fetchRecord,cancelFetch};
+}
+
 function piano(title) {
-  const nylon=['localhost','127.0.0.1','[::1]'].includes(location.hostname) &&
-    new URLSearchParams(location.search).get('instrument')==='nylon';
   const glideSeconds=.23;
   const toggle=$('.piano'), keys=all('i',title),hero=title.closest('.hero');
   const midi=[48,52,55,57,60,62,64,67,69,72,74,76];
@@ -1985,21 +2512,21 @@ function piano(title) {
   function clearAccents() {
     for(const i of accents.keys()) release(i,accents);
   }
-  function silence() {
+  let resident;
+  function silence(manual=false) {
+    resident?.cancelFetch();
     drag=null;
     maker?.pause();
     clearAccents();
     for(const i of voices.keys()) release(i);
     // Put the dot back after lifting the keys, so the final chord rings
     // out in its own key rather than sliding to the user's previous tuning.
-    stopSong?.();
+    stopSong?.(manual===true);
     space?.apply(0);
     sync();
   }
   // Reuse the instrument definition across attacks, including large chords.
-  const partials=nylon
-    ? [[1,.155,2.4],[2,.073,1.24],[3,.032,.65],[5,.016,.26],[6,.012,.16],[7,.007,.09]]
-    : [[1,.105,1.8],[1.002,.048,1.4],[2.001,.054,.95],[3.004,.024,.6],[4.01,.019,.31],[6.04,.016,.12]];
+  const partials=[[1,.105,1.8],[1.002,.048,1.4],[2.001,.054,.95],[3.004,.024,.6],[4.01,.019,.31],[6.04,.016,.12]];
   function sound(i,held,start,dot=null,bending=false,part=null,velocity=1) {
     const group=held?voices:accents;
     release(i,group);
@@ -2024,10 +2551,9 @@ function piano(title) {
       // Softer strokes lose upper partials first. Let the accompaniment
       // die away under the melody rather than sustaining like an organ.
       const attack=level*volume*(part && ratio>2 ? Math.min(1,velocity) : 1);
-      env.gain.linearRampToValueAtTime(attack,start+(nylon ? .003 : .006));
-      if(nylon) env.gain.exponentialRampToValueAtTime(attack*.54,start+.056);
-      else if(part) env.gain.exponentialRampToValueAtTime(attack*.48,start+.11);
-      env.gain.exponentialRampToValueAtTime(sustain?attack*(nylon ? .075 : part ? .13 : .36):.0001,start+decay);
+      env.gain.linearRampToValueAtTime(attack,start+.006);
+      if(part) env.gain.exponentialRampToValueAtTime(attack*.48,start+.11);
+      env.gain.exponentialRampToValueAtTime(sustain?attack*(part ? .13 : .36):.0001,start+decay);
       string.connect(env).connect(voice.bus);
       string.start(start);
       voice.strings.push(string);
@@ -2144,6 +2670,7 @@ function piano(title) {
       records.append(record);
     }
     function showRecords(open) {
+      if(open) resident?.cancelFetch();
       records.hidden=!open;
       choose.setAttribute('aria-expanded',String(open));
       if(open) $('[aria-current=true]',records).focus({preventScroll:true});
@@ -2180,6 +2707,10 @@ function piano(title) {
       return laCatedral[selection==='all'?0:selection];
     }
     let movement;
+    const danceStage=matchMedia('(min-width: 681px) and (hover: hover) and (pointer: fine)');
+    danceStage.addEventListener('change',()=>{
+      if(!danceStage.matches) resident?.stop();
+    });
     function label() {
       const score=movement ?? current();
       button.hidden=!score;
@@ -2233,7 +2764,8 @@ function piano(title) {
         }
       }
     }
-    function play() {
+    function replay() { play(true); }
+    function play(automatic=false) {
       if(maker?.open) maker.close();
       silence();
       const score=current();
@@ -2244,10 +2776,13 @@ function piano(title) {
         arrangements.set(score,score.bars.map(row=>arrange(score,row)));
       }
       const start=audio.currentTime+.035,originalSpace=spaceAmount,originalBend=bend;
+      let dancer=automatic?resident:null;
       let clock,cueTimer,barIndex=-1,stepIndex=-1,hits=0;
-      stopSong=()=>{
+      stopSong=manual=>{
         cancelAnimationFrame(clock);
         clearTimeout(cueTimer);
+        dancer?.finish();
+        if(manual && !automatic && selection==='zombies') dancer?.fetchRecord(replay);
         stopSong=null;
         movement=null;
         space.tempo();
@@ -2333,7 +2868,10 @@ function piano(title) {
             const energy=score.dynamics?.[Math.floor(index/4)] ?? 1;
             playParts(parts,when,slot,energy);
           }
-          if(hit && 'LMH'.includes(hit)) playLandscapeHit(hit,hits++,when);
+          if(hit && 'LMH'.includes(hit)) {
+            playLandscapeHit(hit,hits++,when);
+            dancer?.hit(hit,when-start);
+          }
           if(!held) sync();
           barIndex=index;
           stepIndex=step;
@@ -2361,6 +2899,14 @@ function piano(title) {
       function tick() {
         const time=Math.max(0,(audio.currentTime+.03-start)/duration);
         if(time>=bars.length) return silence();
+        if(score.danceBpm && danceStage.matches) {
+          const elapsed=audio.currentTime-start;
+          if(!dancer && elapsed>=danceStart) {
+            resident?.stop();
+            resident=dancer=beatBot(score.danceBpm);
+          }
+          dancer?.draw(elapsed);
+        } else dancer=null;
         if(!score.tieLead && barIndex===Math.floor(time)) update(barIndex,stepIndex,time-barIndex);
         arm.style.setProperty('--remaining',1-time/bars.length);
         clock=requestAnimationFrame(tick);
@@ -2368,7 +2914,7 @@ function piano(title) {
       cue();
       tick();
     }
-    button.onclick=()=>stopSong?silence():play();
+    button.onclick=()=>stopSong?silence(true):play();
     function changeSong() {
       if(seasonal() && stopSong) play();
       else label();

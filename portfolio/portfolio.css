@@ -77,6 +77,18 @@ nav a:hover::after, nav a[aria-current]::after { transform: scaleX(1); }
 .eyebrow, small, .kind { text-transform: uppercase; letter-spacing: .095em; }
 .eyebrow { display: flex; align-items: center; gap: .85rem; }
 .eyebrow i { height: 2px; width: 36px; background: var(--orange); }
+.logo .dot.dancing { visibility: hidden; }
+.bot-button { position: fixed; left: -21px; top: -34px; width: 42px; height: 52px; z-index: 6; border-radius: 12px; }
+.beat-bot { position: absolute; left: 50%; top: 34px; translate: -50% -50%; pointer-events: none; }
+.bot-button.fetching { cursor: grab; touch-action: none; }
+.bot-button.fetching:active { cursor: grabbing; }
+.vinyl.carried { position: fixed; inset: 0 auto auto 0; width: 36px; height: 36px; z-index: 6; }
+.vinyl.carried[hidden] { display: none; }
+.song.cueing[aria-pressed=false] :is(.stylus,.vinyl) { display: block; }
+.song.cueing .vinyl::before,.song.cueing .vinyl::after { animation: none; }
+.song.cueing > svg:first-child { visibility: hidden; }
+.song.cueing .stylus g { rotate: var(--cue-angle); }
+.song-picker.fetching .sleeved-disc { opacity: 0; }
 h1, h2 { font-weight: 750; letter-spacing: -.075em; }
 h1 { margin: .17em 0 .19em -.048em; font-size: clamp(6rem,9.8vw,10.3rem); line-height: .96; }
 h1 :is(span,.dot) { margin-left: .015em; }
