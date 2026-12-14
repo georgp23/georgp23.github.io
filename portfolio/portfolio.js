@@ -934,22 +934,78 @@ function cableRide(immerse) {
   };
 }
 
-function signal(x,y) {
-  const trails = $('.trails');
-  const spark = document.createElement('i');
-  spark.className='signal';
-  spark.style.left=`${x}px`;
-  spark.style.top=`${y}px`;
-  for (let i=0;i<22;i++) {
-    const ray = document.createElement('b');
-    ray.style.setProperty('--angle',`${i*360/22}deg`);
-    ray.style.setProperty('--length',`${30+Math.random()*85}px`);
-    spark.append(ray);
+// Keep the ring in CSS, but composite the 22 rays together instead of
+// animating height and box-shadow on up to 110 separate elements.
+const signal=(()=>{
+  const active=[],pool=[],trails=$('.trails');
+  const directions=Array.from({length:22},(_,i)=>[Math.cos(i*tau/22),Math.sin(i*tau/22)]);
+  let frame;
+  function makeBurst() {
+    const spark=document.createElement('i'),canvas=document.createElement('canvas');
+    spark.className='signal';
+    spark.append(canvas);
+    return {spark,canvas,ctx:canvas.getContext('2d'),lengths:new Float64Array(22)};
   }
-  if (trails.childElementCount>=5) trails.firstElementChild.remove();
-  trails.append(spark);
-  setTimeout(()=>spark.remove(),1700);
-}
+  // CSS ease-out: solve the time coordinate of cubic-bezier(0,0,.58,1).
+  function ease(t) {
+    let u=Math.sqrt(t);
+    for(let i=0;i<4 && u;i++) u-=(u*u*(1.74-.74*u)-t)/(u*(3.48-2.22*u));
+    return u*u*(3-2*u);
+  }
+  function draw({ctx,lengths,scale},t,orange) {
+    const travel=ease(t),glow=t<.3?ease(t/.3):1-ease((t-.3)/.7);
+    const h=t<.3?2+12*glow:1+13*glow;
+    ctx.resetTransform();
+    ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+    ctx.globalAlpha=1-travel;
+    ctx.shadowBlur=9*glow*scale;
+    const alpha=Math.round(255*glow).toString(16).padStart(2,'0');
+    const warm=orange+alpha,light='#ffe4b4'+alpha;
+    for(let i=0;i<directions.length;i++) {
+      const [c,s]=directions[i],distance=lengths[i]*travel;
+      ctx.setTransform(c*scale,s*scale,-s*scale,c*scale,
+        (133-s*distance)*scale,(132+h/2+38*travel+c*distance)*scale);
+      ctx.fillStyle=i%2?orange:'#ffedb6';
+      ctx.shadowColor=i%2?warm:light;
+      ctx.beginPath();
+      ctx.ellipse(0,0,1,h/2,0,0,tau);
+      ctx.fill();
+    }
+  }
+  function paint(now) {
+    const orange=getComputedStyle(document.documentElement).getPropertyValue('--orange').trim();
+    for(let i=active.length-1;i>=0;i--) {
+      const burst=active[i],t=Math.max(0,(now-burst.start)/1500);
+      if(t<1) draw(burst,t,orange);
+      else {
+        burst.spark.remove();
+        active.splice(i,1);
+        pool.push(burst);
+      }
+    }
+    frame=active.length?requestAnimationFrame(paint):null;
+  }
+  return (x,y)=>{
+    const burst=active.length===5?active.shift():pool.pop() ?? makeBurst();
+    const {spark,canvas,lengths}=burst;
+    spark.remove();
+    if(burst.scale!==devicePixelRatio) {
+      burst.scale=devicePixelRatio;
+      canvas.width=Math.round(266*burst.scale);
+      canvas.height=Math.round(304*burst.scale);
+    } else {
+      burst.ctx.resetTransform();
+      burst.ctx.clearRect(0,0,canvas.width,canvas.height);
+    }
+    for(let i=0;i<lengths.length;i++) lengths[i]=30+Math.random()*85;
+    spark.style.left=`${x}px`;
+    spark.style.top=`${y}px`;
+    burst.start=performance.now();
+    active.push(burst);
+    trails.append(spark);
+    if(!frame) frame=requestAnimationFrame(paint);
+  };
+})();
 
 // Three small illustrations using the same paper texture as the landscape.
 function artwork(id, background, paint) {
@@ -1738,8 +1794,11 @@ function piano(title) {
     if(!voices.size && !accents.size) return;
     const cents=Math.round(bend-100*Math.round(bend/100));
     const chord=harmony(),tuning=cents?`${cents>0?'+':'−'}${Math.abs(cents)}¢`:'';
-    if(name.data!==chord) name.data=chord;
-    if(fine.textContent!==tuning) fine.textContent=tuning;
+    if(name.data!==chord || fine.textContent!==tuning) {
+      name.data=chord;
+      fine.textContent=tuning;
+      waveLayout=null;
+    }
   }
   let audio,muted=false,previous;
   const inks=['#ff612a','#ffb343','#42baca'];
@@ -1774,8 +1833,12 @@ function piano(title) {
     voice.elapsed=elapsed;
     return {cycles:tau*3.43/(343/hz),offset:voice.phase};
   }
-  let waveInk,waveLeft,waveSpan,taper;
-  function combinedWave(width,now,still) {
+  let waveInk,waveLeft,waveSpan,taper,waveLayout;
+  const invalidateWave=()=>{waveLayout=null;};
+  const waveResize=new ResizeObserver(invalidateWave);
+  for(const el of [hero,toggle.parentElement,caption]) waveResize.observe(el);
+  window.addEventListener('resize',invalidateWave);
+  function measureWave(width) {
     const mobile=width<=680;
     const origin=mobile ? width*.06 : toggle.offsetLeft+toggle.offsetWidth+5;
     // Reserve the same wavelength span for a single note and a named chord.
@@ -1785,9 +1848,13 @@ function piano(title) {
     const top=mobile ? toggle.parentElement.offsetTop/2 : toggle.offsetTop+toggle.offsetHeight/2;
     caption.style.left=`${origin}px`;
     caption.style.top=`${top}px`;
-    if(!chart.isConnected) return;
     chart.style.top=`${top-90}px`;
     const amplitude=mobile ? 16 : Math.min(44,top*.58);
+    return {width,mobile,tail,left,span,amplitude};
+  }
+  function combinedWave(width,now,still) {
+    const {mobile,tail,left,span,amplitude}=waveLayout ??= measureWave(width);
+    if(!chart.isConnected) return;
     const tones=Array.from(voices,([i,voice])=>({
       ...phase(i,voice,now,still),
       gain:still ? 1 : Math.min(1,(now-voice.created)/160)
@@ -1843,7 +1910,7 @@ function piano(title) {
     pen.clearRect(0,0,width,180);
   }
   function plot() {
-    const width=innerWidth,still=document.documentElement.classList.contains('still'),now=performance.now();
+    const width=waveLayout?.width ?? innerWidth,still=document.documentElement.classList.contains('still'),now=performance.now();
     if(!still && (chart.isConnected || ripple.isConnected)) frame=requestAnimationFrame(plot);
     if(chart.isConnected) prepare(chart,ctx);
     if(caption.isConnected) combinedWave(width,now,still);
@@ -1929,6 +1996,10 @@ function piano(title) {
     space?.apply(0);
     sync();
   }
+  // Reuse the instrument definition across attacks, including large chords.
+  const partials=nylon
+    ? [[1,.155,2.4],[2,.073,1.24],[3,.032,.65],[5,.016,.26],[6,.012,.16],[7,.007,.09]]
+    : [[1,.105,1.8],[1.002,.048,1.4],[2.001,.054,.95],[3.004,.024,.6],[4.01,.019,.31],[6.04,.016,.12]];
   function sound(i,held,start,dot=null,bending=false,part=null,velocity=1) {
     const group=held?voices:accents;
     release(i,group);
@@ -1944,9 +2015,6 @@ function piano(title) {
     const hz=frequencies[i],volume=dot ? .21 : velocity;
     // A finger pluck near a quarter of the string suppresses the fourth
     // harmonic. The upper harmonics die away well before the warm body tone.
-    const partials=nylon
-      ? [[1,.155,2.4],[2,.073,1.24],[3,.032,.65],[5,.016,.26],[6,.012,.16],[7,.007,.09]]
-      : [[1,.105,1.8],[1.002,.048,1.4],[2.001,.054,.95],[3.004,.024,.6],[4.01,.019,.31],[6.04,.016,.12]];
     for(const [ratio,level,decay] of partials) {
       const string=audio.createOscillator(), env=audio.createGain();
       string.frequency.value=hz*ratio;
@@ -2176,9 +2244,10 @@ function piano(title) {
         arrangements.set(score,score.bars.map(row=>arrange(score,row)));
       }
       const start=audio.currentTime+.035,originalSpace=spaceAmount,originalBend=bend;
-      let clock,barIndex=-1,stepIndex=-1,hits=0;
+      let clock,cueTimer,barIndex=-1,stepIndex=-1,hits=0;
       stopSong=()=>{
         cancelAnimationFrame(clock);
+        clearTimeout(cueTimer);
         stopSong=null;
         movement=null;
         space.tempo();
@@ -2237,14 +2306,8 @@ function piano(title) {
       const bars=arrangements.get(score);
       space.tempo(score.bpm);
       const duration=60*score.beats/score.bpm;
-      // Read the audio clock rather than accumulating timer drift. Cue attacks
-      // just ahead of the next frame, with one start time for all parts.
-      function tick() {
-        const time=Math.max(0,(audio.currentTime+.03-start)/duration);
-        const index=Math.floor(time),bar=bars[index];
-        if(!bar) return silence();
-        const progress=time-index;
-        const step=bar.steps.findLastIndex(event=>event.at<=progress);
+      function update(index,step,progress) {
+        const bar=bars[index];
         const previous=bars[index-1]?.space ?? 0;
         const glide=(1-Math.cos(Math.PI*Math.min(1,progress*duration/glideSeconds)))/2;
         const fade=index===bars.length-1?Math.min(1,(1-progress)*duration/glideSeconds):1;
@@ -2275,9 +2338,34 @@ function piano(title) {
           barIndex=index;
           stepIndex=step;
         }
+      }
+      // Audio deadlines are independent of the screen refresh rate. Wake just
+      // before each attack; frames only animate the arm and continuous bends.
+      let nextBar=0,nextStep=0;
+      function cue() {
+        while(nextBar<bars.length) {
+          const steps=bars[nextBar].steps;
+          const at=steps[nextStep].at;
+          const wait=start+(nextBar+at)*duration-audio.currentTime-.03;
+          if(wait>.001) {
+            cueTimer=setTimeout(cue,wait*1000);
+            return;
+          }
+          update(nextBar,nextStep,at);
+          if(++nextStep===steps.length) {
+            nextBar++;
+            nextStep=0;
+          }
+        }
+      }
+      function tick() {
+        const time=Math.max(0,(audio.currentTime+.03-start)/duration);
+        if(time>=bars.length) return silence();
+        if(!score.tieLead && barIndex===Math.floor(time)) update(barIndex,stepIndex,time-barIndex);
         arm.style.setProperty('--remaining',1-time/bars.length);
         clock=requestAnimationFrame(tick);
       }
+      cue();
       tick();
     }
     button.onclick=()=>stopSong?silence():play();
@@ -2498,31 +2586,32 @@ function piano(title) {
       return glyph;
     });
     let contrastFrame;
-    updateDotContrast=()=>{
+    updateDotContrast=(dx=x,dy=y)=>{
       cancelAnimationFrame(contrastFrame);
-      if(!x && !y) {
+      if(!dx && !dy) {
         if(disc.childElementCount) disc.replaceChildren();
         return;
       }
       const box=disc.getBoundingClientRect();
+      // Measure before moving the dot, then project the new mask position.
+      const left=box.left+dx-x,top=box.top+dy-y;
       let moving=false;
       const positions=keys.map(key=>{
         const active=key.ariaPressed==='true' || key.classList.contains('in-beat');
         const flash=key.classList.contains('playing') && key.getAnimations().some(a=>a.id==='note-flash');
         if(!active && !flash) return;
         const r=key.getBoundingClientRect();
-        if(r.right+r.height*.1<box.left || r.left>box.right+box.width) return;
+        if(r.right+r.height*.1<left || r.left>left+2*box.width) return;
         if(flash) moving=true;
         return r;
       });
       positions.forEach((r,i)=>{
         const glyph=glyphs[i];
         if(!r) return glyph.remove();
-        glyph.style.left=`${r.left-box.left}px`;
-        glyph.style.top=`${r.top-box.top}px`;
+        glyph.style.translate=`${r.left-left}px ${r.top-top}px`;
         if(!glyph.parentNode) disc.append(glyph);
       });
-      if(moving) contrastFrame=requestAnimationFrame(updateDotContrast);
+      if(moving) contrastFrame=requestAnimationFrame(()=>updateDotContrast());
     };
     // Apply resistance along the radius so diagonal pulls have the same reach.
     function offset(horizontal,cents) {
@@ -2533,13 +2622,15 @@ function piano(title) {
       return [horizontal*travel,-cents/1200*travel];
     }
     function place(dx,dy) {
+      const wasVisible=x || y;
+      if(wasVisible) updateDotContrast(dx,dy);
       x=dx;
       y=dy;
       dot.classList.toggle('bending',!!(x || y));
       dot.style.translate=`${x}px ${y}px`;
-      dot.style.setProperty('--stretch',`${Math.hypot(x,y)}px`);
+      dot.style.setProperty('--stretch',Math.hypot(x,y)/86);
       dot.style.setProperty('--angle',`${Math.atan2(-y,-x)}rad`);
-      updateDotContrast();
+      if(!wasVisible) updateDotContrast();
     }
     function adjust(horizontal,cents,record=true) {
       const scale=Math.max(1,Math.hypot(horizontal,cents/1200));

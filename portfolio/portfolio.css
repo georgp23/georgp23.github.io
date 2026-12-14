@@ -223,11 +223,11 @@ h1 :is(span,.dot) { margin-left: .015em; }
     transparent calc(100% - 1.5px), #000 calc(100% - .5px), transparent 100%);
 }
 #name .bending .dot-disc { display: block; }
-#name .dot-disc span { position: absolute; margin: 0; color: var(--ink); }
+#name .dot-disc span { position: absolute; left: 0; top: 0; margin: 0; color: var(--ink); }
 #name .dot-disc span::before { content: attr(data-glyph); }
 #name .dot.bending::after { pointer-events: auto; box-shadow: none; }
 #name .dot:active { cursor: grabbing; scale: 1; }
-#name .dot.bending::before { content: ""; position: absolute; height: 2px; width: var(--stretch); background: linear-gradient(90deg,var(--orange),#ff632a40); transform-origin: left; rotate: var(--angle); pointer-events: none; }
+#name .dot.bending::before { content: ""; position: absolute; height: 2px; width: 86px; scale: var(--stretch) 1; background: linear-gradient(90deg,var(--orange),#ff632a40); transform-origin: left; rotate: var(--angle); pointer-events: none; }
 .pitch-name { position: absolute; translate: 0 -50%; white-space: nowrap; font: 500 .86rem/1.3 var(--mono); color: var(--ink); pointer-events: none; z-index: 2; }
 .pitch-name span { color: #b63c14; font-size: .78em; margin-left: .55em; }
 .night .pitch-name span { color: #ff9769; }
@@ -686,16 +686,10 @@ dialog .stack { font: .85rem/1.75 var(--mono); margin: 1.6rem 0; }
 }
 @keyframes sway { from { rotate: -4deg; } to { rotate: 4deg; } }
 .trails { z-index: 1; }
-.signal,.signal b { position: absolute; width: 2px; height: 2px; border-radius: 50%; }
+.signal { position: absolute; width: 2px; height: 2px; }
+.signal canvas { inset: -132px auto auto -132px; width: 266px; height: 304px; }
 .signal::before { content: ""; position: absolute; inset: -45px; border-radius: 50%; border: 2px solid var(--orange); animation: ping .95s both; }
-.signal b { background: var(--orange); color: var(--orange); animation: scatter 1.5s ease-out both; }
-.signal b:nth-child(odd) { background: #ffedb6; color: #ffe4b4; }
 @keyframes ping { from { transform: scale(.08); } to { transform: scale(2.2); opacity: 0; } }
-@keyframes scatter {
-  0% { transform: rotate(var(--angle)) translateY(0); }
-  30% { height: 14px; box-shadow: 0 0 9px; }
-  100% { transform: translateY(38px) rotate(var(--angle)) translateY(var(--length)); height: 1px; opacity: 0; }
-}
 @media (min-width:821px) and (max-width:1000px) {
   nav { left: 43%; }
 }
