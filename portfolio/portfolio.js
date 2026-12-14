@@ -668,7 +668,9 @@ function cableRide(immerse) {
   svg.innerHTML='<path/><path/><circle r="4"/>';
   const [line,mast,brake]=svg.children;
   let frame,follow,parked=false,sway,rideTime,previousY;
-  let tilt=0,speed=0;
+  let tilt=0,speed=0,lastFrame,grab,dragged=false;
+  let stroke=0,direction=0,reversals=0,lastScroll=0,lastStroke=0;
+  let freeSwing=false,scrollLoop;
   const clamp=v=>Math.min(1,Math.max(0,v));
   const ease=v=>v*v*(3-2*v);
   const observer=new ResizeObserver(()=>{if(parked) dock();});
@@ -699,8 +701,10 @@ function cableRide(immerse) {
   }
   function dock() {
     const {x,y}=anchors();
-    place(x,y,0,0);
+    place(x,y,tilt,0);
     parked=true;
+    car.classList.add('docked');
+    car.setAttribute('aria-label','Drag to swing or throw · Click to return to the mountain');
     previousY=scrollY;
   }
   function reset() {
@@ -708,11 +712,13 @@ function cableRide(immerse) {
     observer.disconnect();
     cancelAnimationFrame(frame);
     cancelAnimationFrame(sway);
-    sway=tilt=speed=0;
+    sway=tilt=speed=stroke=direction=reversals=lastScroll=lastStroke=0;
+    grab=scrollLoop=null;
+    freeSwing=false;
     svg.remove();
     home.style.removeProperty('transform');
     home.append(car);
-    car.classList.remove('riding');
+    car.classList.remove('riding','docked','held');
     car.removeAttribute('style');
     cabin.style.removeProperty('rotate');
     car.setAttribute('aria-label',label);
@@ -722,24 +728,121 @@ function cableRide(immerse) {
   for(const event of ['wheel','pointerdown','keydown']) {
     window.addEventListener(event,()=>{follow=false;},{passive:true});
   }
-  function jiggle() {
-    speed=(speed-tilt*.065)*.87;
-    tilt+=speed;
-    if($('.still') || Math.abs(tilt)+Math.abs(speed)<.03) {
+  function swing() {
+    if(sway) return;
+    lastFrame=performance.now();
+    sway=requestAnimationFrame(jiggle);
+  }
+  function jiggle(now) {
+    let dt=clamp((now-lastFrame)/50)*.05;
+    lastFrame=now;
+    if(scrollLoop) {
+      const t=clamp((now-scrollLoop.start)/820);
+      tilt=scrollLoop.from+scrollLoop.distance*(t+.34*Math.sin(t*tau)/tau);
+      if(t===1) {
+        speed=scrollLoop.distance*1.34/.82;
+        tilt=0;
+        scrollLoop=null;
+      }
+      dt=0;
+    }
+    while(dt>0) {
+      const step=Math.min(dt,1/120);
+      // Throws can rotate freely. Scroll nudges use a firmer spring.
+      if(freeSwing) {
+        const drag=Math.abs(speed)<300?3.8:1.65;
+        speed-=(4100*Math.sin(tilt*Math.PI/180)+speed*drag)*step;
+      } else speed-=(tilt*165+speed*6.5)*step;
+      tilt+=speed*step;
+      dt-=step;
+    }
+    const rest=Math.round(tilt/360)*360;
+    if($('.still') || (!scrollLoop && Math.abs(tilt-rest)+Math.abs(speed)/60<.03)) {
+      scrollLoop=null;
+      freeSwing=false;
       sway=tilt=speed=0;
     } else sway=requestAnimationFrame(jiggle);
     cabin.style.rotate=`${tilt}deg`;
   }
   window.addEventListener('scroll',()=>{
-    if(!parked || $('.still')) return;
+    if(!parked) return;
     const delta=scrollY-previousY;
     previousY=scrollY;
+    if(!delta || grab || scrollLoop || $('.still')) return;
     const rect=car.getBoundingClientRect();
-    if(rect.bottom<0 || rect.top>innerHeight) return;
-    speed=Math.max(-4.5,Math.min(4.5,speed+delta*.075));
-    if(!sway) sway=requestAnimationFrame(jiggle);
+    if(rect.bottom<0 || rect.top>innerHeight) {
+      stroke=direction=reversals=0;
+      return;
+    }
+    // Let a throw finish before handing the cabin back to the scroll spring.
+    if(freeSwing) {
+      const offset=tilt-Math.round(tilt/360)*360;
+      if(Math.abs(speed)>265 || Math.abs(offset)>30) return;
+      tilt=offset;
+      freeSwing=false;
+    }
+    const now=performance.now(),sign=Math.sign(delta);
+    if(now-lastScroll>480) stroke=direction=reversals=0;
+    lastScroll=now;
+    stroke=sign===Math.sign(stroke)?stroke+delta:delta;
+    if(Math.abs(stroke)>=40 && sign!==direction) {
+      reversals=direction && now-lastStroke<550 ? reversals+1 : 0;
+      lastStroke=now;
+      direction=sign;
+      if(reversals===3) {
+        scrollLoop={start:now,from:tilt,distance:sign*360-tilt};
+        stroke=direction=reversals=0;
+      } else if(reversals) speed=sign*(300+reversals*210);
+    }
+    const limit=265+reversals*240;
+    speed=Math.max(-limit,Math.min(limit,speed+delta*5));
+    swing();
   },{passive:true});
-  car.onclick=()=>{
+  function pointerAngle(e) {
+    const box=car.getBoundingClientRect();
+    return Math.atan2(box.left+box.width/2-e.clientX,e.clientY-box.top-box.height*.04)*180/Math.PI;
+  }
+  car.onpointerdown=e=>{
+    if(!e.isPrimary || e.button!==0) return;
+    dragged=false;
+    if(!parked || $('.still')) return;
+    cancelAnimationFrame(sway);
+    sway=stroke=direction=reversals=0;
+    scrollLoop=null;
+    freeSwing=true;
+    grab={id:e.pointerId,x:e.clientX,y:e.clientY,angle:pointerAngle(e),time:e.timeStamp};
+    car.setPointerCapture(e.pointerId);
+    car.classList.add('held');
+  };
+  car.onpointermove=e=>{
+    if(grab?.id!==e.pointerId) return;
+    if(!dragged && Math.hypot(e.clientX-grab.x,e.clientY-grab.y)<5) return;
+    const angle=pointerAngle(e);
+    // Unwrap the angle as the pointer crosses the top of the cable.
+    const delta=(angle-grab.angle+540)%360-180;
+    const dt=Math.max(8,e.timeStamp-grab.time);
+    const velocity=delta*1000/dt;
+    speed=dragged && dt<90 ? speed*.55+velocity*.45 : velocity;
+    dragged=true;
+    tilt+=delta;
+    cabin.style.rotate=`${tilt}deg`;
+    grab.angle=angle;
+    grab.time=e.timeStamp;
+  };
+  function drop(e) {
+    if(grab?.id!==e.pointerId) return;
+    const age=e.timeStamp-grab.time;
+    grab=null;
+    car.classList.remove('held');
+    if(e.type!=='pointerup' || age>110) speed=0;
+    else if(Math.abs(speed)>230) {
+      speed=Math.sign(speed)*Math.min(2550,1250+Math.abs(speed)*.6);
+    }
+    swing();
+  }
+  car.onpointerup=car.onpointercancel=car.onlostpointercapture=drop;
+  car.onclick=e=>{
+    if(dragged && e.detail) return;
     if(car.classList.contains('riding')) return reset();
     if(document.body.classList.contains('immersed')) immerse(false);
     home.style.transform=getComputedStyle(home).transform;
@@ -788,10 +891,15 @@ function cableRide(immerse) {
       if(impact>=0) {
         // The grip stops dead. Momentum carries the cabin over the axle
         // once, then gravity takes over with successively smaller swings.
-        const loop=clamp(impact/.78),swing=Math.max(0,impact-.78);
-        const angle=360*loop-26*(1-loop)+72*Math.sin(swing*8)*Math.exp(-1.65*swing);
+        const loop=clamp(impact/.78);
+        const angle=360*loop-26*(1-loop);
         place(x,y,angle,samples.at(-1).heat*(1-clamp(impact/1.25)));
-        if(impact>4) return dock();
+        if(loop===1) {
+          dock();
+          freeSwing=true;
+          speed=576;
+          return swing();
+        }
       } else {
         const pos=p<1?track(u*(1-p)):{x:a.x+(x-a.x)*s,y:a.y+(y-a.y)*s+2*sag*s*(1-s)};
         place(pos.x,pos.y,-12*p-14*s,from.heat+(to.heat-from.heat)*f);

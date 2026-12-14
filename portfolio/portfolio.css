@@ -609,6 +609,8 @@ dialog .stack { font: .85rem/1.75 var(--mono); margin: 1.6rem 0; }
 .night .gondola svg g path:nth-child(3) { fill: #ffe790; }
 .night .gondola svg { filter: drop-shadow(0 0 12px #ffb233aa); }
 .gondola.riding { animation: none; z-index: 4; }
+.gondola.docked { cursor: grab; touch-action: none; user-select: none; }
+.gondola.docked.held { cursor: grabbing; }
 .gondola.riding svg { animation: none; display: block; transform-origin: 50% 4%; }
 .gondola.riding svg { overflow: visible; }
 .gondola.riding g path:first-child { stroke: url(#grip-heat); filter: drop-shadow(0 0 var(--glow) #ff6326); }
