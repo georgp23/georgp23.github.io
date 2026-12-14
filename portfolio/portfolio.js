@@ -356,11 +356,11 @@ function weather(controls) {
 }
 
 const AudioEngine=window.AudioContext || window.webkitAudioContext;
-let soundContext,space,spaceAmount=0;
+let soundContext,master,space,spaceAmount=0;
 function instrumentAudio() {
   if(!soundContext) {
     soundContext=new AudioEngine();
-    const master=soundContext.createDynamicsCompressor();
+    master=soundContext.createDynamicsCompressor();
     master.threshold.value=-14;
     master.ratio.value=5;
     master.attack.value=.003;
@@ -681,6 +681,122 @@ function landscape() {
   };
 }
 
+// Cache short mono textures on first use. The animation loops never have
+// to queue sounds or generate samples, even during a long scroll.
+const soundBuffers=new Map();
+function soundTexture(name,seconds,sample) {
+  if(!soundBuffers.has(name)) {
+    const rate=24000,random=randomSource(351);
+    const sound=soundContext.createBuffer(1,Math.round(rate*seconds),rate);
+    const data=sound.getChannelData(0);
+    for(let i=0;i<data.length;i++) data[i]=sample(i/rate,2*random()-1);
+    soundBuffers.set(name,sound);
+  }
+  return soundBuffers.get(name);
+}
+function wheelNoise() {
+  let low=0,mid=0;
+  return soundTexture('rollers',1.5,(t,n)=>{
+    // Uneven wheel loading modulates the much finer vibration from the
+    // twisted strands. A little phase wander keeps it from sounding tuned.
+    low+=.045*(n-low);
+    mid+=.23*(n-mid);
+    const wheel=tau*12*t+.18*Math.sin(tau*2*t);
+    const load=.7+.15*Math.cos(wheel)+.15*Math.cos(wheel*2.5);
+    const strand=wheel*17+.65*Math.sin(3*wheel);
+    return load*(1.45*low+.35*mid+.085*Math.sin(strand)+.034*Math.sin(2*strand+.7));
+  });
+}
+function metalKnock() {
+  return soundTexture('knock',.42,(t,n)=>{
+    const attack=Math.min(1,t*1300);
+    const mode=(hz,decay)=>Math.sin(tau*hz*t)*Math.exp(-t/decay);
+    return attack*(.52*mode(107,.047)+.24*mode(283,.035)+.12*mode(762,.06)
+      +.055*mode(1621,.068)+.036*mode(2588,.041)+.41*n*Math.exp(-t/.009));
+  });
+}
+
+// A dry, independently cancellable mix per animation. Keep the piano's
+// reverb and pitch controls out of the mechanical sounds.
+function motionAudio() {
+  if(!AudioEngine || $('.still') || document.hidden) return;
+  const audio=instrumentAudio();
+  if(audio.state!=='running') audio.resume().catch(()=>{});
+  const output=audio.createGain(),pan=audio.createStereoPanner();
+  pan.connect(output).connect(master);
+  const air=soundTexture('air',1.8,(_,n)=>n),knock=metalKnock();
+  const start=audio.currentTime+.008;
+  const sources=[];
+  function play(source,at,end) {
+    sources.push(source);
+    source.start(at);
+    if(end) source.stop(end);
+  }
+  function layer(buffer,level,at,rate,loop=false) {
+    const source=audio.createBufferSource(),volume=audio.createGain();
+    source.buffer=buffer;
+    source.playbackRate.value=rate;
+    source.loop=loop;
+    volume.gain.value=level;
+    source.connect(volume);
+    play(source,at);
+    return {source,volume};
+  }
+  function filter(type,hz,q) {
+    const node=audio.createBiquadFilter();
+    node.type=type;
+    node.frequency.value=hz;
+    node.Q.value=q;
+    return node;
+  }
+  function stop() {
+    const now=audio.currentTime;
+    output.gain.setTargetAtTime(0,now,.005);
+    for(const source of sources) source.stop(now+.03);
+  }
+  return {audio,pan,air,knock,start,play,layer,filter,stop};
+}
+
+function soundRide(samples) {
+  const mix=motionAudio();
+  if(!mix) return;
+  const {pan,air,knock,start,layer,filter}=mix;
+  const rollers=wheelNoise(),arrival=start+samples.at(-1).t;
+  const roll=layer(rollers,0,start,1,true),wind=layer(air,0,start,1,true);
+  const gust=filter('lowpass',350,-3),ring=filter('bandpass',540,8);
+  wind.volume.connect(gust).connect(pan);
+  roll.volume.connect(pan);
+  roll.volume.connect(ring).connect(pan);
+  // Automate against exactly the same travel times as the cabin. Wind
+  // pressure rises faster than wheel noise, especially below the tower.
+  for(const {t,velocity,x} of samples) {
+    const when=start+t,v=Math.min(1,velocity/760);
+    const fade=Math.min(1,t/.09);
+    roll.source.playbackRate.linearRampToValueAtTime(.29+v*1.65,when);
+    roll.volume.gain.linearRampToValueAtTime(fade*(.035+.17*v),when);
+    ring.frequency.linearRampToValueAtTime(540+v*1390,when);
+    wind.volume.gain.linearRampToValueAtTime(fade*.26*v*v,when);
+    gust.frequency.linearRampToValueAtTime(350+v*1650,when);
+    pan.pan.linearRampToValueAtTime(Math.max(-.65,Math.min(.65,(x/innerWidth-.5)*1.5)),when);
+  }
+  roll.volume.gain.linearRampToValueAtTime(0,arrival+.04);
+  wind.volume.gain.linearRampToValueAtTime(0,arrival+.18);
+  roll.source.stop(arrival+.05);
+  wind.source.stop(arrival+.19);
+  function clack(at,rate,level) {
+    layer(knock,level,at,rate).volume.connect(pan);
+  }
+  const tower=samples[60],impact=Math.min(1,samples.at(-1).velocity/650);
+  if(tower.t>.08) {
+    clack(start+tower.t,1.38,.065);
+    clack(start+tower.t+Math.min(.09,14/tower.velocity),1.56,.044);
+  }
+  clack(arrival,.85,.12+.14*impact);
+  clack(arrival+.063,1.23,.09*impact);
+  clack(arrival+.146,1.65,.038*impact);
+  return mix.stop;
+}
+
 function cableRide(immerse) {
   const car=$('.gondola'),cabin=$('svg',car),home=car.parentElement;
   const work=$('#work'),letter=$('.cable-stop',work),hero=$('.hero');
@@ -691,7 +807,13 @@ function cableRide(immerse) {
   svg.setAttribute('aria-hidden','true');
   svg.innerHTML='<path/><path/><circle r="4"/>';
   const [line,mast,brake]=svg.children;
-  let frame,follow,parked=false,sway,rideTime,previousY;
+  let frame,follow,parked=false,sway,rideTime,previousY,stopRide;
+  function quiet() {
+    stopRide?.();
+    stopRide=null;
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden) quiet();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape') quiet();});
   let tilt=0,speed=0,lastFrame,grab,dragged=false;
   let stroke=0,direction=0,reversals=0,lastScroll=0,lastStroke=0;
   let freeSwing=false,scrollLoop;
@@ -724,6 +846,7 @@ function cableRide(immerse) {
     car.style.setProperty('--radiance',clamp((heat-.43)/.57));
   }
   function dock() {
+    quiet();
     const {x,y}=anchors();
     place(x,y,tilt,0);
     parked=true;
@@ -732,6 +855,7 @@ function cableRide(immerse) {
     previousY=scrollY;
   }
   function reset() {
+    quiet();
     parked=follow=false;
     observer.disconnect();
     cancelAnimationFrame(frame);
@@ -882,8 +1006,8 @@ function cableRide(immerse) {
     // Integrate travel time over short lengths of cable. Steeper segments
     // have a higher target speed; inertia smooths the change at the tower.
     const initial=anchors(),start=performance.now();
-    const samples=[{t:0,heat:0}];
     let prev=track(u),velocity=85,segment=1;
+    const samples=[{t:0,heat:0,velocity,x:prev.x}];
     for(let i=1;i<=120;i++) {
       const s=(i-60)/60,{a,x,y,sag}=initial;
       const next=s<0?track(-s*u):{x:a.x+(x-a.x)*s,y:a.y+(y-a.y)*s+2*sag*s*(1-s)};
@@ -891,10 +1015,11 @@ function cableRide(immerse) {
       const slope=Math.asin(clamp(dy/(length || 1)))/(Math.PI/2);
       const target=140+Math.min(1250,innerWidth)*1.55*slope;
       velocity+=(target-velocity)*(1-Math.exp(-length/70));
-      samples.push({t:samples[i-1].t+length/velocity,heat:clamp((velocity-85)/650+slope*.48)});
+      samples.push({t:samples[i-1].t+length/velocity,velocity,x:next.x,heat:clamp((velocity-85)/650+slope*.48)});
       prev=next;
     }
     const arrival=samples.at(-1).t;
+    stopRide=soundRide(samples);
     follow=true;
     function travel(now) {
       if($('.still')) {
@@ -3672,6 +3797,81 @@ function renderImpact(ctx,debris,x,y,time,size) {
   ctx.restore();
 }
 
+function soundDrive(duration,finish,point,inset,width) {
+  const mix=motionAudio();
+  if(!mix) return;
+  const {audio,pan,air,knock,start,layer,filter,play}=mix;
+  const launch=start+.42,hit=launch+duration;
+  // Two slightly detuned banks. The fifth harmonic carries the ten-cylinder
+  // firing note, with lower exhaust pulses still audible under the whine.
+  const harmonics=new Float32Array([0,.31,.18,.12,.19,1,.13,.08,.06,.09,.39,.05,.04,.03,.02,.15]);
+  const wave=audio.createPeriodicWave(new Float32Array(harmonics.length),harmonics);
+  const throttle=audio.createGain(),exhaust=filter('lowpass',900,1);
+  throttle.connect(exhaust).connect(pan);
+  const banks=[-8,8].map(detune=>{
+    const bank=audio.createOscillator();
+    bank.setPeriodicWave(wave);
+    bank.detune.value=detune;
+    bank.connect(throttle);
+    play(bank,start,hit+.06);
+    return bank;
+  });
+  const tyres=layer(air,0,launch,1,true),road=layer(air,0,launch,.67,true);
+  const scrub=filter('bandpass',1300,15);
+  tyres.volume.connect(scrub).connect(pan);
+  road.volume.connect(filter('lowpass',620,-2)).connect(pan);
+  throttle.gain.setValueAtTime(0,start);
+  throttle.gain.linearRampToValueAtTime(.027,start+.085);
+  for(const bank of banks) {
+    bank.frequency.setValueAtTime(67,start);
+    bank.frequency.linearRampToValueAtTime(152,start+.23);
+  }
+  // Sample the same arc as the car. Its speed is the derivative of p^1.32;
+  // heading changes load the tyres and briefly lift the throttle.
+  for(let i=0;i<=120;i++) {
+    const p=i/120,at=launch+duration*p,d=finish*p**1.32;
+    const a=point(d-22),b=point(d),c=point(d+22);
+    const turn=Math.atan2(c.y-b.y,c.x-b.x)-Math.atan2(b.y-a.y,b.x-a.x);
+    const v=p**.32;
+    const corner=i && i<120?Math.min(1,Math.abs(Math.sin(turn/2))*7)*v:0;
+    const gear=p<.24?0:p<.56?1:2;
+    const shift=Math.max(0,1-Math.min(Math.abs(p-.24),Math.abs(p-.56))/.022);
+    const rpm=(105+v*245-gear*48-28*corner)*(1+.009*Math.sin(i*1.6));
+    for(const bank of banks) bank.frequency.linearRampToValueAtTime(rpm,at);
+    throttle.gain.linearRampToValueAtTime((.036+.029*v)*(1-.68*shift-.32*corner),at);
+    exhaust.frequency.linearRampToValueAtTime(1000+v*3400-corner*1300,at);
+    tyres.volume.gain.linearRampToValueAtTime(.24*corner,at);
+    scrub.frequency.linearRampToValueAtTime(970+500*corner+75*Math.sin(i*.45),at);
+    road.volume.gain.linearRampToValueAtTime(.12*v*v,at);
+    pan.pan.linearRampToValueAtTime((b.x+inset)/width*1.5-.75,at);
+  }
+  throttle.gain.linearRampToValueAtTime(0,hit+.035);
+  tyres.source.stop(hit+.03);
+  // The shell crunches first; small, brighter fragments fall away as the
+  // wheels freewheel down the margin with the same ease-out as the sprite.
+  layer(knock,.32,hit,.66).volume.connect(pan);
+  layer(knock,.16,hit+.045,1.24).volume.connect(pan);
+  const crack=layer(air,0,hit,1.35);
+  crack.volume.connect(filter('highpass',1450,-2)).connect(pan);
+  crack.volume.gain.setValueAtTime(0,hit);
+  crack.volume.gain.linearRampToValueAtTime(.14,hit+.003);
+  crack.volume.gain.exponentialRampToValueAtTime(.0001,hit+.29);
+  const random=randomSource(108);
+  for(let i=0;i<12;i++) {
+    const at=hit+.01+random()**2*.58;
+    const shard=layer(knock,.07*(1-(at-hit)),at,1.6+random()*2.2);
+    shard.volume.connect(filter('highpass',1650,1)).connect(pan);
+  }
+  road.volume.gain.linearRampToValueAtTime(0,hit+.075);
+  road.volume.gain.setValueAtTime(0,hit+.48);
+  road.volume.gain.linearRampToValueAtTime(.063,hit+.64);
+  road.volume.gain.linearRampToValueAtTime(0,hit+4.68);
+  road.source.playbackRate.setValueAtTime(.67,hit+.48);
+  road.source.playbackRate.linearRampToValueAtTime(.18,hit+4.68);
+  road.source.stop(hit+4.69);
+  return mix.stop;
+}
+
 function projectDrive() {
   const work=$('#work'),map=$('#streets'),art=map.parentElement;
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
@@ -3682,8 +3882,15 @@ function projectDrive() {
   racer.className='runaway';
   racer.setAttribute('aria-label','Return the race car and repair the map');
   racer.onclick=stop;
-  let frame,glass,shake,follow;
+  let frame,glass,shake,follow,stopSound;
+  function quiet() {
+    stopSound?.();
+    stopSound=null;
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden) quiet();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape') quiet();});
   function stop() {
+    quiet();
     cancelAnimationFrame(frame);
     shake?.cancel();
     work.classList.remove('launched','crashed');
@@ -3693,6 +3900,7 @@ function projectDrive() {
     canvas.remove();glass?.remove();
   }
   function park() {
+    quiet();
     canvas.remove();
     work.classList.replace('launched','crashed');
     racer.removeAttribute('style');
@@ -3763,6 +3971,7 @@ function projectDrive() {
       angle:i*tau/54,range:size*(.45+Math.random()*1.42),life:.36+Math.random()*.56
     }));
     const duration=stacked?2.45:2.05;
+    stopSound=soundDrive(duration,finish,point,inset,width);
     const start=performance.now();
     function run(now) {
       if(document.documentElement.clientWidth!==width) {
@@ -3838,6 +4047,57 @@ function projectDrive() {
   };
 }
 
+function ropeSound(x) {
+  const mix=motionAudio();
+  if(!mix) return;
+  const {pan,start,layer,filter}=mix;
+  pan.pan.value=(x/innerWidth-.5)*.8;
+  // Coarse braid passing through a metal descender. Change the playback
+  // rate with rope travel, but leave the hardware's resonances fixed.
+  let fibre=0;
+  const rope=soundTexture('rope',1.6,(t,n)=>{
+    fibre+=.34*(n-fibre);
+    const weave=tau*92*t+.82*Math.sin(tau*8*t)+.46*Math.sin(tau*23*t);
+    return fibre*(.65+.25*Math.cos(weave)+.1*Math.cos(2*weave));
+  });
+  const slide=layer(rope,0,start,1,true);
+  slide.volume.connect(filter('bandpass',1220,.85)).connect(pan);
+  slide.volume.connect(filter('bandpass',3220,3.5)).connect(pan);
+  return {slide,start,stop:mix.stop};
+}
+
+function soundRappel(descent,stops,x) {
+  if(descent.length<2) return;
+  const sound=ropeSound(x);
+  if(!sound) return;
+  const {slide,start}=sound;
+  for(let i=1;i<descent.length;i++) {
+    const from=descent[i-1]+.35,duration=descent[i]-from;
+    const speed=(stops[i]-stops[i-1])/duration;
+    for(let j=0;j<=16;j++) {
+      const u=j/16,at=start+from+duration*u;
+      // Derivative of the eased vertical position in descend().
+      const v=Math.min(1,6*u*(1-u)*speed/430);
+      slide.source.playbackRate.linearRampToValueAtTime(.36+v*1.28,at);
+      slide.volume.gain.linearRampToValueAtTime(.105*v*(1+.17*Math.sin(13*u+i)),at);
+    }
+  }
+  slide.source.stop(start+descent.at(-1)+.01);
+  return sound.stop;
+}
+
+function soundClip(x) {
+  const mix=motionAudio();
+  if(!mix) return;
+  const {pan,knock,start,layer,filter}=mix;
+  pan.pan.value=(x/innerWidth-.5)*.8;
+  const buckle=filter('highpass',1300,1);
+  buckle.connect(pan);
+  layer(knock,.096,start,2.08).volume.connect(buckle);
+  layer(knock,.042,start+.042,2.65).volume.connect(buckle);
+  return mix.stop;
+}
+
 function ascent() {
   const section=$('#experience'),timeline=$('.timeline',section);
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
@@ -3853,36 +4113,40 @@ function ascent() {
     path(ctx,points,navy,width+2);
     path(ctx,points,ink,width);
   }
-  function rappel(kick) {
+  // Both poses use the same two-link limbs, solved from the hands and boots.
+  function joint([x,y],[a,b],length,side) {
+    const dx=a-x,dy=b-y,d=Math.max(.1,Math.hypot(dx,dy));
+    const bend=side*Math.sqrt(Math.max(0,length*length-d*d/4))/d;
+    return [x+dx/2-dy*bend,y+dy/2+dx*bend];
+  }
+  function rappel(kick,brace,extension,grip) {
     for(const side of [-1,1]) {
-      const knee=8+side*3+kick*4,boot=7+side*6+kick*9;
-      const sole=15-side*3-kick*(6+side*2);
-      limb([[0,0],[knee,2-side*3-kick*3],[boot,sole]],side<0?'#496072':'#30475b',4.5);
-      limb([[boot-1,sole],[boot+4,sole-1]],gold,3);
-      path(ctx,[[boot-2,sole+2],[boot+5,sole],[boot+5,sole-1]],navy,1.6);
+      // The hips move first: the soles stay on the wall until the legs
+      // straighten. Bring the feet forward again before the next landing.
+      const boot=6-4*brace+13*extension+side*1.5*kick;
+      const sole=14-side*3-extension*(7+side*2)-3*brace;
+      const ankle=[boot,sole],knee=joint([0,0],ankle,side<0?11:12,-1);
+      limb([[0,0],knee,ankle],side<0?'#496072':'#30475b',4.5);
+      limb([[boot-1,sole],[boot+3,sole-2]],gold,3);
+      path(ctx,[[boot-2,sole+2],[boot+4,sole-1],[boot+4,sole-3]],navy,1.6);
     }
-    const grip=5+kick*5;
-    limb([[-5,-12],[2,-7],[grip,-15+kick*3]],skin,3.5);
-    disc(ctx,grip,-15+kick*3,2.7,skin);
+    const hand=[grip,-15+kick*3],shoulder=[-5,-12];
+    limb([shoulder,joint(shoulder,hand,12,1),hand],skin,3.5);
+    disc(ctx,...hand,2.6,skin);
     limb([[-8,-18],[-6,-12]],skin,4);
     limb([[-7,-12],[-1,-2]],shirt,10);
     path(ctx,[[-10,-14],[-1,-8],[2,-3]],paper,1.5);
     harness(kick);
-    limb([[-10,-11],[-16,-6],[-9,-1]],skin,3.5);
-    limb([[-10,-12],[-13,-9]],shirt,5);
-    disc(ctx,-9,-1,2.5,skin);
+    const root=[-10,-11],brake=[-9,-1],elbow=joint(root,brake,11,1);
+    limb([root,elbow,brake],skin,3.5);
+    limb([root,[mix(root[0],elbow[0],.48),mix(root[1],elbow[1],.48)]],shirt,5);
+    disc(ctx,...brake,2.6,skin);
     ctx.translate(-8,-23+kick);
     ctx.rotate(.1+kick*.22);
     helmet();
   }
   // Hand and shoe positions are relative to the rope, not the moving hips.
   function climber(contacts,lean,push) {
-    // Solve each two-link limb from its planted end.
-    function joint([x,y],[a,b],length,side) {
-      const dx=a-x,dy=b-y,d=Math.max(.1,Math.hypot(dx,dy));
-      const bend=side*Math.sqrt(Math.max(0,length*length-d*d/4))/d;
-      return [x+dx/2-dy*bend,y+dy/2+dx*bend];
-    }
     const hip=[lean,0],shoulder=[lean+2,-13];
     for(const [i,{foot}] of contacts.entries()) {
       const [x,y]=foot,ankle=[x-3,y-2];
@@ -3891,21 +4155,35 @@ function ascent() {
       limb([ankle,[x+1,y-1]],gold,3);
       path(ctx,[[x-4,y],[x+2,y],[x+2,y-1]],navy,1.6);
     }
-    function arm(hand,near) {
+    function arm({hand,release=0,flick=0},near) {
       const root=[shoulder[0]+(near?-2:2),shoulder[1]];
-      const elbow=joint(root,hand,near?11:12,hand[0]<root[0]?-1:1);
+      const length=near?11:12;
+      const elbow=joint(root,hand,length,hand[0]<root[0]?-1:1);
+      if(release) {
+        // Rotate both segments from the planted pose. Solving backwards
+        // from a swinging wrist can flip the elbow as it passes the shoulder.
+        const upper=Math.atan2(elbow[1]-root[1],elbow[0]-root[0]);
+        const lower=Math.atan2(hand[1]-elbow[1],hand[0]-elbow[0]);
+        const hang=Math.PI/2+(near?.17:-.07);
+        const a=mix(upper,hang+.06+.03*flick,release);
+        const b=mix(lower,hang-.08+.12*flick,release);
+        const reach=mix(Math.hypot(elbow[0]-root[0],elbow[1]-root[1]),length,release);
+        elbow[0]=root[0]+reach*Math.cos(a);
+        elbow[1]=root[1]+reach*Math.sin(a);
+        hand=[elbow[0]+reach*Math.cos(b),elbow[1]+reach*Math.sin(b)];
+      }
       limb([root,elbow,hand],skin,3.5);
       limb([root,[mix(root[0],elbow[0],.48),mix(root[1],elbow[1],.48)]],shirt,5);
       disc(ctx,...hand,2.6,skin);
     }
-    arm(contacts[0].hand,false);
+    arm(contacts[0],false);
     ctx.translate(lean,0);
     limb([[2,-19],[2,-12]],skin,4);
     limb([[2,-12],[0,-2]],shirt,10);
     path(ctx,[[-2,-14],[3,-8],[4,-3]],paper,1.5);
     harness(push);
     ctx.translate(-lean,0);
-    arm(contacts[1].hand,true);
+    arm(contacts[1],true);
     ctx.translate(lean,-24);
     ctx.rotate(-.34+push*.09);
     helmet();
@@ -3924,67 +4202,143 @@ function ascent() {
       ctx.restore();
     }
   }
-  function helmet() {
-    // Open profile beneath a vented orange climbing helmet.
-    disc(ctx,-1,0,7.8,navy);
-    disc(ctx,-2,1,6.5,hair);
-    disc(ctx,-6,4,2.8,hair);
+  function helmet(turn=0,blink=false) {
+    // Rotate the features inside a constant-size shell. The far eye and
+    // strap come into view as the nose passes inside the cheek.
+    const profile=1-turn;
+    disc(ctx,-profile,0,8,navy);
+    disc(ctx,-2*profile,1,6.8,hair);
+    disc(ctx,-6,4,2.8*profile,hair);
+    if(turn>.45) disc(ctx,7.4,2,2*turn,skin);
     ctx.beginPath();
-    ctx.moveTo(-3,-3);ctx.lineTo(6,-3);ctx.lineTo(6.5,1);
-    ctx.lineTo(8.5,3);ctx.lineTo(6.5,3.6);
-    ctx.quadraticCurveTo(6,10,-1,7);ctx.lineTo(-4,3);ctx.closePath();
+    ctx.moveTo(-3-4*turn,-3);ctx.lineTo(6+turn,-3);ctx.lineTo(6.5+.5*turn,1);
+    ctx.lineTo(8.5-1.5*turn,3);ctx.lineTo(6.5,3.6);
+    ctx.quadraticCurveTo(6,9,-profile,7.5);
+    ctx.quadraticCurveTo(-3-3*turn,6,-4-3*turn,3);ctx.closePath();
     ctx.lineWidth=1.3;ctx.strokeStyle=navy;ctx.stroke();ctx.fillStyle=skin;ctx.fill();
-    path(ctx,[[-4,-1],[-2,4],[1,7]],navy,1.3);
-    disc(ctx,-3,2,2,skin);disc(ctx,4,1,1,navy);
-    path(ctx,[[3,4.5],[4,5],[5.5,4.5]],hair,.9);
+    path(ctx,[[-4-3*turn,-1],[-2-4.5*turn,4],[1-3*turn,7]],navy,1.3);
+    disc(ctx,-3-4.4*turn,2,2,skin);
+    if(turn>.5) path(ctx,[[7,0],[6.5,4],[6-4*turn,7]],navy,1.3);
+    for(const side of [-1,1]) {
+      const eye=side===1?5.3-2.3*turn:4-7*turn;
+      const visible=side===1?1:ease((turn-.24)/.35);
+      if(blink) path(ctx,[[eye-1,1],[eye+1,1]],navy,1);
+      else disc(ctx,eye,1,visible,navy);
+    }
+    path(ctx,[[3-5.4*turn,4.5],[4*profile,5.2],[5.5-3.1*turn,4.5]],hair,1);
     ctx.beginPath();
-    ctx.moveTo(-9,1);ctx.bezierCurveTo(-11,-12,6,-13,8,-3);
-    ctx.lineTo(9,-1.5);ctx.lineTo(-3,-1);ctx.lineTo(-7,1);ctx.closePath();
+    ctx.moveTo(-9,1-2.5*turn);ctx.bezierCurveTo(-11,-12,6+3*turn,-13,8+turn,-3);
+    ctx.lineTo(9,-1.5);ctx.lineTo(-3,-1-.5*turn);ctx.lineTo(-7,1-2.5*turn);ctx.closePath();
     ctx.lineWidth=1.5;ctx.strokeStyle=navy;ctx.stroke();ctx.fillStyle=orange;ctx.fill();
     path(ctx,[[-6,-5],[-3,-7],[0,-7.5]],gold,1.4);
-    for(const x of [-4,0]) path(ctx,[[x,-3.5],[x+1,-5]],navy,1.4);
+    for(const x of [-4,turn*3]) path(ctx,[[x,-3.5],[x+1,-5]],navy,1.4);
   }
 
   function drawRope(points) {
     path(ctx,points,orange,2.8);
     ctx.setLineDash([2,6]);path(ctx,points,gold,1.3);ctx.setLineDash([]);
   }
-  // The left side of the carabiner pivots inwards as the rope passes.
+  const snapTime=.73;
+  // The upper carabiner stays on the bolt. The sling pivots as the
+  // climber draws the rope through the bent gate of the lower carabiner.
   function quickdraw(x,y,scale,age) {
     const open=ease((age-.38)/.17)-ease((age-.65)/.08);
-    const snap=clamp((age-.73)/.33);
+    const snap=clamp((age-snapTime)/.33);
     ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
-    disc(ctx,0,0,4.5,navy);disc(ctx,0,0,2.5,age>=.73?orange:paper);
-    const size=1+.23*Math.sin(clamp(age/.94)*Math.PI);
-    ctx.scale(size,size);
-    const bow=[[-5,-4],[-3,-7],[2,-7],[5,-4],[5,4],[3,7],[-2,7],[-5,4]];
-    limb(bow,age>=.73?gold:paper,2.3);
-    limb([[-5,4],[-5+7*open,-4+3*open]],orange,2);
+    ctx.translate(0,-19);
+    disc(ctx,0,-3,3.4,navy);disc(ctx,0,-3,1.7,paper);
+    limb([[-3,-3],[-1,-5],[3,-4],[3,3],[1,5],[-2,4],[-3,-3]],'#8ba4b4',1.8);
+    path(ctx,[[3,-3],[3,2]],paper,1.2);
+    ctx.rotate(.12*open-.1*Math.sin(snap*tau)*(1-snap));
+    limb([[0,4],[0,15]],orange,3.2);
+    for(const v of [6,8,11,13]) path(ctx,[[-1,v],[1,v]],gold,.8);
+    ctx.translate(0,19);
+    limb([[-4,-3],[-2,-5],[2,-5],[4,3],[2,6],[-3,5],[-4,3]],age>=snapTime?gold:paper,2);
+    limb([[-4,3],[-3+3*open,0],[-4+5*open,-3+2*open]],'#abbfc6',1.5);
     if(snap>0 && snap<1) {
       ctx.globalAlpha*=1-snap;
       for(let i=-2;i<=2;i++) {
-        const a=i*.41-.15,dx=Math.sin(a),dy=i<0?-Math.cos(a):Math.cos(a),r=9+4*snap;
+        const a=i*.55,dx=-Math.cos(a),dy=Math.sin(a),r=8+4*snap;
         path(ctx,[[dx*r,dy*r],[dx*(r+4),dy*(r+4)]],i%2?gold:orange,2);
       }
     }
     ctx.restore();
   }
+  const walkEnd=2.4,sitEnd=4.15;
+  // Local origin is the centre of the dash, both during the turn and
+  // after the canvas moves into the text. Only joints move, never scale.
+  function sitDown(age,stride,rest=0) {
+    const pivot=ease((age-.08)/.54),look=ease(age/.43);
+    const squat=ease((age-.49)/.68),release=ease((age-.84)/.59);
+    const weight=Math.sin(Math.PI*pivot),bend=Math.sin(Math.PI*squat);
+    const settle=Math.sin(Math.PI*ease((age-1.12)/.38));
+    const hipX=-2.2*weight-2.6*bend;
+    const hipY=mix(-21,-4,squat)+1.2*settle;
+    const pitch=.16*weight+.28*bend-.09*settle;
+    const sx=hipX+13*Math.sin(pitch),sy=hipY-13*Math.cos(pitch);
+    for(const side of [-1,1]) {
+      // Step the trailing boot round first, then pivot on the other sole.
+      const plant=ease((age-(side>0 ? .11 : .34))/.31);
+      const swing=side*Math.sin(rest*2.25);
+      const free=ease((age-(side>0 ? .85 : 1.01))/.57);
+      const foot=[mix(-side*stride,side*4.3,plant)+free*1.7*swing,
+        mix(-3*Math.sin(plant*Math.PI),hipY+18+1.6*swing,free)];
+      const knee=[mix(2-side*stride*.5,side*4,pivot)+bend*(4+side*2),
+        hipY+10-6*bend-2*Math.sin(plant*Math.PI)-release];
+      limb([[hipX+side*2*pivot,hipY],knee,foot],side>0?'#496072':'#30475b',4.5);
+      const toe=mix(4,side*3.4,plant);
+      limb([foot,[foot[0]+toe,foot[1]-1]],gold,3);
+      path(ctx,[[foot[0]-toe*.25,foot[1]+1],[foot[0]+toe*1.25,foot[1]]],navy,1.5);
+    }
+    function arm(side) {
+      const reach=ease((age-(side<0 ? .42 : .56))/.55);
+      const root=[sx+side*4*pivot,sy];
+      const hand=[mix(side*7+2,side*10,reach),
+        mix(hipY+1,-2,reach)-4*Math.sin(reach*Math.PI)];
+      const elbow=[mix((hand[0]+sx)/2-4,sx+side*(8+2*bend),pivot),
+        mix((hand[1]+sy)/2+2,sy+6,pivot)];
+      limb([root,elbow,hand],skin,3.5);
+      limb([root,[mix(root[0],elbow[0],.6),mix(root[1],elbow[1],.6)]],shirt,5);
+      disc(ctx,...hand,2.4,skin);
+    }
+    arm(-1);
+    ctx.save();ctx.translate(hipX,hipY);ctx.rotate(pitch);
+    limb([[0,-18],[0,-12]],skin,4);
+    limb([[0,-12],[0,-2]],shirt,10+pivot);
+    path(ctx,[[-4,-14],[3,-7],[4,-3]],paper,1.5);
+    harness(weight-bend+settle*.45);
+    ctx.restore();
+    arm(1);
+    ctx.save();ctx.translate(sx+2*(1-look),sy-10);
+    ctx.rotate(.2*weight-.16*bend+.045*Math.sin(rest*1.3));
+    helmet(look,(age>.48 && age<.57) || rest%4.7>4.55);
+    ctx.restore();
+  }
   // The top of the date is the floor. Keep the leading palm planted on
   // its first letter until the knee is over the lip, then stand and walk.
-  function topOut(time,x,y,scale,date,dash) {
-    const floor=date.top+date.height*.22;
+  function topOut(time,x,y,scale,date,dash,leaving=false) {
+    const rail=dash.top+dash.height*.5;
+    const floor=mix(date.top+date.height*.22,rail,ease((time-1.92)/.48));
     const edge=date.left+3,seat=dash.left+dash.width/2;
     const pull=ease(time/.62),stand=ease((time-.56)/.52);
     const walk=clamp((time-1.08)/1.32);
-    const sit=ease((time-2.4)/.66),rest=Math.max(0,time-3.06);
     const steps=Math.max(2,Math.round((seat-edge)/(32*scale)));
     const phase=walk*steps*tau;
     const stride=(seat-edge-6*scale)/(steps*4*scale);
+    if(time>=walkEnd) {
+      const age=time-walkEnd;
+      placeTarget(seat,mix(floor-29*scale,rail-12*scale,ease((age-.49)/.68)));
+      ctx.save();ctx.translate(seat,rail);ctx.scale(leaving?-scale:scale,scale);
+      sitDown(age,stride);
+      ctx.restore();
+      return;
+    }
     const hipX=mix(mix(x-7*scale,edge,pull),edge+6*scale,stand)+(seat-edge-6*scale)*walk;
-    const height=mix(mix((floor-y)/scale-20,7,pull),21,stand)
-      +1.3*Math.sin(phase)**2-17*sit-(dash.top+dash.height*.5-floor)/scale*sit;
-    const pitch=.83*Math.sin(pull*Math.PI/2)*(1-stand)-.18*sit;
+    const height=mix(mix((floor-y)/scale-20,7,pull),21,stand)+1.3*Math.sin(phase)**2;
+    placeTarget(hipX,floor-(height+8)*scale);
+    const pitch=.83*Math.sin(pull*Math.PI/2)*(1-stand);
     ctx.save();ctx.translate(hipX,floor-height*scale);ctx.scale(scale,scale);
+    if(leaving && time>1.05) ctx.scale(-1,1);
     const lip=(edge-hipX)/scale;
     const shoulder=[13*Math.sin(pitch),-13*Math.cos(pitch)];
     for(const side of [-1,1]) {
@@ -3992,14 +4346,10 @@ function ascent() {
       const cycle=phase+(lead?0:Math.PI);
       const swing=Math.sin(cycle),lift=Math.max(0,swing);
       const stepX=-stride*Math.cos(cycle);
-      const dangle=Math.sin(rest*3.3+side*1.4);
       const knee=[mix(mix(8,lead?lip+6:0,pull),stepX*.5+2+lift*5,stand),
         mix(mix(4,lead?height-2:10,pull),10-lift*4,stand)];
       const foot=[mix(mix(11,lead?lip+3:-6,pull),stepX,stand),
         mix(mix(lead?10:22,lead?height:height+12,pull),height-lift*6,stand)];
-      knee[0]=mix(knee[0],side*3+1,sit);knee[1]=mix(knee[1],6+side,sit);
-      foot[0]=mix(foot[0],side*3+dangle*1.7,sit);
-      foot[1]=mix(foot[1],15+side,sit);
       limb([[0,0],knee,foot],lead?'#496072':'#30475b',4.5);
       limb([foot,[foot[0]+4,foot[1]-1]],gold,3);
       path(ctx,[[foot[0]-1,foot[1]+1],[foot[0]+5,foot[1]]],navy,1.5);
@@ -4009,8 +4359,7 @@ function ascent() {
       const px=mix(8,lip+(side===1?1:6),reach);
       const py=mix(-20,height,reach);
       const swing=side*Math.cos(phase)*7;
-      const hand=[mix(mix(px,swing+2,stand),side===1?-8:7,sit),
-        mix(mix(py,1,stand),side===1?2:-2,sit)];
+      const hand=[mix(px,swing+2,stand),mix(py,1,stand)];
       const elbow=[(hand[0]+shoulder[0])/2-4,(hand[1]+shoulder[1])/2+2];
       limb([shoulder,elbow,hand],skin,3.5);
       limb([shoulder,[mix(shoulder[0],elbow[0],.6),mix(shoulder[1],elbow[1],.6)]],shirt,5);
@@ -4025,7 +4374,7 @@ function ascent() {
     ctx.restore();
     arm(1);
     ctx.translate(shoulder[0]+2,shoulder[1]-10);
-    ctx.rotate(-.25*(1-pull)+.22*pitch+.12*sit*Math.sin(rest*2));
+    ctx.rotate(-.25*(1-pull)+.22*pitch);
     helmet();
     ctx.restore();
   }
@@ -4035,54 +4384,25 @@ function ascent() {
   seat.type='button';
   seat.setAttribute('aria-label','Dismiss the climber');
   seat.onclick=stop;
+  function placeTarget(x,y) {
+    seat.style.transform=`translate(${x}px,${y}px)`;
+  }
   let frame,active,seatedAt;
   function sit(now) {
     const still=!!$('.still');
     const t=still?0:(now-seatedAt)/1000;
     ctx.clearRect(-20,-40,40,60);
-    ctx.save();
-    ctx.translate(0,-4);
-    for(const side of [-1,1]) {
-      const swing=side*Math.sin(t*2.25);
-      const knee=side*4,foot=knee+1.6*swing,sole=14+2.1*swing;
-      limb([[side*3,0],[knee,6],[foot,sole]],'#496072',4.6);
-      limb([[foot,sole],[foot+side*2.5,sole-.4]],gold,3.4);
-      path(ctx,[[foot-side,sole+1.6],[foot+side*3.6,sole+1]],navy,1.4);
-      limb([[side*4,-12],[side*8,-6],[side*10,2]],skin,3.5);
-      limb([[side*4,-12],[side*6.5,-8]],shirt,5);
-      disc(ctx,side*10,2,2.4,skin);
-    }
-    limb([[0,-18],[0,-12]],skin,4);
-    limb([[0,-12],[0,-2]],shirt,11);
-    path(ctx,[[-4,-14],[3,-7],[4,-3]],paper,1.5);
-    limb([[-5,-1],[5,-1]],navy,2);
-    disc(ctx,0,-1,2,gold);
-    // Open face, chin strap and the same vented helmet as on the climb.
-    ctx.translate(0,-23);ctx.rotate(.045*Math.sin(t*1.3));
-    disc(ctx,0,0,9,navy);disc(ctx,0,0,8.2,hair);
-    for(const side of [-1,1]) disc(ctx,side*7.4,2,2,skin);
-    disc(ctx,0,1,7.2,skin);
-    for(const side of [-1,1]) {
-      path(ctx,[[side*7,0],[side*6,5],[side*2,8]],navy,1.1);
-      const eye=side*3;
-      if(t%4.7>4.55) path(ctx,[[eye-1,1],[eye+1,1]],navy,1);
-      else disc(ctx,eye,1,1.15,navy);
-    }
-    path(ctx,[[-2.4,4],[0,5.3],[2.4,4]],hair,1.15);
-    ctx.beginPath();ctx.arc(0,-1.5,9.3,Math.PI,tau);ctx.closePath();
-    ctx.fillStyle=orange;ctx.fill();ctx.strokeStyle=navy;ctx.lineWidth=1.5;ctx.stroke();
-    limb([[-9,-1.5],[9,-1.5]],orange,1.5);
-    for(const side of [-1,1]) path(ctx,[[side*3,-5],[side*4,-7]],navy,1.5);
-    ctx.restore();
+    sitDown(sitEnd-walkEnd,0,t);
     if(!still) frame=requestAnimationFrame(sit);
   }
   const visibility=new IntersectionObserver(([entry])=>{
-    if(!seat.isConnected) return;
+    if(!dash.contains(seat)) return;
     cancelAnimationFrame(frame);
     if(entry.isIntersecting) sit(performance.now());
   });
   function settle() {
     stop();
+    seat.hidden=false;
     canvas.removeAttribute('style');
     canvas.classList.remove('ascent');
     canvas.width=160;canvas.height=240;
@@ -4093,12 +4413,19 @@ function ascent() {
     sit(seatedAt);
     visibility.observe(seat);
   }
-  let travelling=false;
+  let takeOver,stopRope,stopClip,detach,reflow;
   function stop() {
-    travelling=false;
+    detach?.();
+    detach=null;
+    stopRope?.();
+    stopClip?.();
+    stopRope=stopClip=null;
+    takeOver=reflow=null;
     cancelAnimationFrame(frame);
     visibility.disconnect();
     seat.remove();
+    seat.removeAttribute('style');
+    seat.classList.remove('wall-climber');
     canvas.remove();
     section.classList.remove('climbing');
     active?.classList.remove('belay');
@@ -4110,22 +4437,19 @@ function ascent() {
     active=row;
     row.classList.add('belay');
   }
-  function interrupt() { if(travelling) stop(); }
+  function interrupt() { takeOver?.(); }
   document.addEventListener('visibilitychange',interrupt);
-  $('#milestones').addEventListener('change',interrupt);
+  $('#milestones').addEventListener('change',()=>reflow?.());
   for(const event of ['wheel','pointerdown','keydown']) {
     window.addEventListener(event,interrupt,{passive:true});
   }
   // iOS Safari commits programmatic scrolls asynchronously, so reading the
   // camera position back can trail the frame that requested it. Keep the
   // drift check for pointer devices, where a scrollbar drag is otherwise
-  // invisible to us; on touch screens a real scroll already interrupts
-  // through pointerdown.
+  // invisible to us. Touch input hands off through pointerdown.
   const touchOnly=matchMedia('(hover: none) and (pointer: coarse)');
-  return button=>{
+  return function animate(button,resume=null) {
     stop();
-    travelling=true;
-    canvas.className='ascent';
     const still=!!$('.still'),rows=all('article:not([hidden])',timeline);
     const width=document.documentElement.clientWidth,header=$('header').offsetHeight;
     const dot=button.getBoundingClientRect(),line=timeline.getBoundingClientRect();
@@ -4138,15 +4462,22 @@ function ascent() {
     const date=$('small',rows[0]);
     const stops=rows.map(row=>line.top+startScroll+row.offsetTop-rows[0].offsetTop+offset);
     const last=stops.length-1;
-    const left=Math.max(0,Math.floor(Math.min(x-86,sx-18)));
+    const swing=stacked?Math.min(82,x+42):Math.min(84,Math.max(35,x-sx-42));
+    const maxSwing=5*swing;
+    const left=Math.max(0,Math.floor(Math.min(x-maxSwing-35*scale,sx-18)));
     const w=Math.ceil(Math.max(date.getBoundingClientRect().right+20,sx+18)-left),h=Math.max(innerHeight,screen.height);
     const dpr=Math.min(2,devicePixelRatio);
-    canvas.width=Math.ceil(w*dpr);canvas.height=Math.ceil(h*dpr);
-    Object.assign(canvas.style,{left:`${left}px`,width:`${w}px`,height:`${h}px`});
-    ctx.setTransform(dpr,0,0,dpr,-left*dpr,0);
-    ctx.lineCap='round';ctx.lineJoin='round';
-    section.append(canvas);
-    if(!still) section.classList.add('climbing');
+    function mount() {
+      canvas.className='ascent';
+      canvas.width=Math.ceil(w*dpr);canvas.height=Math.ceil(h*dpr);
+      Object.assign(canvas.style,{left:`${left}px`,width:`${w}px`,height:`${h}px`});
+      ctx.setTransform(dpr,0,0,dpr,-left*dpr,0);
+      ctx.lineCap='round';ctx.lineJoin='round';
+      seat.className='wall-climber';
+      seat.hidden=false;
+      section.append(canvas,seat);
+      if(!still) section.classList.add('climbing');
+    }
 
     // Build one alternating sequence of holds from Elanco to the Met Office.
     // The closest hold to each date doubles as a rest and clipping point.
@@ -4155,12 +4486,19 @@ function ascent() {
     const stride=distance/count/scale;
     const stations=stops.map(y=>Math.round((stops[last]-y)/(stride*scale)));
     const focus=header+(innerHeight-header)*.49;
-    const summit=Math.max(0,line.top+startScroll-header-Math.max(header,scale*62));
+    // Leave room for the standing helmet and a slow scroll across the ledge.
+    const clearance=62*scale+Math.min(110,innerHeight*.14);
+    const summit=Math.max(0,line.top+startScroll-header-Math.max(header,clearance));
     const base=Math.max(summit,stops[last]-focus);
+    // Express the caps in character space so even a large trackpad fling
+    // has readable strides and a finite descent on a narrow screen.
+    const maxDown=Math.min(516,430*scale),maxUp=165*scale;
     const entry=stacked?1.05:.75;
     const descent=[entry];
     for(let j=1;j<=last;j++) {
-      descent.push(descent.at(-1)+.35+.64+(stops[j]-stops[j-1])/600);
+      const gap=stops[j]-stops[j-1];
+      // Smoothstep reaches 1.5 times its average speed at mid-drop.
+      descent.push(descent.at(-1)+.35+Math.max(.64+gap/600,1.5*gap/maxDown));
     }
     const launch=descent.at(-1)+.66;
     const steps=[];
@@ -4173,66 +4511,123 @@ function ascent() {
       if(n<count) finish+=wait+duration;
     }
     const start=performance.now();
-    let expectedScroll=startScroll;
-    function descend(t) {
-      const i=Math.max(0,descent.findLastIndex(a=>a<=t)),next=Math.min(last,i+1);
-      const elapsed=t-descent[i],land=clamp(elapsed/.35);
-      const drop=i===last?0:clamp((elapsed-.35)/(descent[next]-descent[i]-.35));
-      const kick=Math.sin(drop*Math.PI),u=clamp(t/entry);
-      const y=mix(stops[i],stops[next],ease(drop));
-      const camera=mix(summit,base,(y-stops[0])/distance);
-      window.scrollTo({top:mix(startScroll,camera,ease(u)),behavior:'instant'});
-      expectedScroll=scrollY;
-      if(t>=entry) highlight(rows[i]);
-      const turn=ease((t-launch+.4)/.4);
-      const size=mix(Math.min(1.2,scale),scale,turn);
-      const swing=Math.max(0,Math.min(40,x-28*size,stacked?14:x-sx-44));
-      const grip=x-swing*kick;
-      const cy=y-scrollY+7*Math.sin(land*tau)*(1-land);
+    let expectedScroll=startScroll,clipped=-1;
+    // Snapshot the pose actually painted, rather than inferring it from the
+    // camera. The camera can be stationary during a swing or a gate closure.
+    const guided={pos:count,down:true,walk:0,kick:0,contact:count,entryTime:0};
+    function handoff() {
+      takeOver=null;
+      cancelAnimationFrame(frame);
+      stopRope?.();
+      stopRope=null;
+      rest(guided);
+    }
+    function abseil(cy,kick,brace,turn=0,u=1,pendulum=0) {
+      const size=scale;
+      const anchorY=stops[0]-scrollY-9*size;
+      const inset=Math.max(0,27*size-x);
+      let travel=(swing+inset)*kick;
+      if(pendulum>0) {
+        // Rotate the loaded harness about the summit without paying out rope.
+        const dx=6*size-inset,dy=cy+18*size-anchorY;
+        const length=Math.hypot(dx,dy),start=Math.atan2(dx,dy);
+        const limit=Math.asin(Math.min(Math.sin(Math.PI/3),(dx+maxSwing)/length));
+        const angle=mix(start,limit,pendulum);
+        travel=length*Math.sin(angle)-dx;
+        cy+=length*Math.cos(angle)-dy;
+        kick=clamp(travel/(swing+inset));
+      }
+      // On phones tuck the resting pose just inside the screen, but let
+      // the full outward arc carry the climber beyond the viewport.
+      const grip=x+inset-travel;
+      const hipX=grip+(-9+4*brace)*size,hipY=cy+(20+3*brace)*size;
+      const beltX=hipX+3*size,beltY=hipY-2*size;
+      const reach=clamp(13*size/Math.max(1,beltY-anchorY));
+      const hand=3+(x-beltX)*reach/size;
       const px=mix(sx,grip,stacked?ease(u*2):ease(u));
       const py=mix(sy,cy,stacked?ease((u-.5)*2):ease(u))-Math.sin(u*Math.PI)*32;
+      placeTarget(px-9*size*u,py+10*size*u);
+      // One uninterrupted load strand from the summit, never a V between
+      // adjacent markers. The free end hangs below the braking hand.
       if(u===1) {
-        drawRope([[x,mix(stops[0],stops[i],turn)-scrollY],[x,stops[i]-scrollY],[grip,cy+19*size],
-          [x,Math.max(cy+(20+26*turn)*size,stops[next]-scrollY)]]);
         ctx.save();ctx.globalAlpha=1-turn;
-        for(let j=0;j<=i;j++) {
-          const pinY=stops[j]-scrollY;
-          disc(ctx,x,pinY,6,navy);disc(ctx,x,pinY,4,orange);disc(ctx,x,pinY,1.8,paper);
-        }
+        drawRope([[x,anchorY],[beltX,beltY]]);
+        const tail=hipX-9*size;
+        drawRope([[beltX,beltY],[tail,hipY],[tail-2*size,hipY+12*size],
+          [tail+kick*11*size,hipY+34*size],[tail+kick*16*size,hipY+57*size]]);
+        disc(ctx,x,anchorY,5.5,navy);disc(ctx,x,anchorY,3.6,gold);disc(ctx,x,anchorY,1.8,navy);
         ctx.restore();
       }
       const unfold=ease((u-.57)/.43);
       if(unfold<1) disc(ctx,px,py,5+unfold*4,orange);
       if(unfold>0) {
         ctx.save();ctx.translate(px,py);ctx.scale(size*unfold,size*unfold);
-        ctx.translate(-5-3*turn,20);ctx.rotate(-kick*.23+.33*turn);
-        rappel(kick);
+        ctx.translate(-9+4*brace,20+3*brace);ctx.rotate(-kick*.12+.33*turn);
+        const extension=clamp((travel-inset)/(13*size))*(1-.22*kick);
+        rappel(kick,brace,extension,Math.min(14,hand+kick*1.6));
         ctx.restore();
       }
     }
+    function descend(t,manual=false) {
+      const i=Math.max(0,descent.findLastIndex(a=>a<=t)),next=Math.min(last,i+1);
+      const elapsed=t-descent[i],land=clamp(elapsed/.35);
+      const drop=i===last?0:clamp((elapsed-.35)/(descent[next]-descent[i]-.35));
+      const kick=4*drop*(1-drop),u=clamp(t/entry);
+      const y=mix(stops[i],stops[next],ease(drop));
+      const camera=mix(summit,base,(y-stops[0])/distance);
+      if(!manual) {
+        window.scrollTo({top:mix(startScroll,camera,ease(u)),behavior:'instant'});
+        expectedScroll=scrollY;
+        guided.entryTime=t;
+        guided.pos=count*clamp((stops[last]-y)/distance);
+        guided.kick=kick;
+        guided.contact=Math.max(guided.pos,stations[i]);
+      }
+      if(t>=entry) highlight(rows[i]);
+      const turn=ease((t-launch+.4)/.4);
+      const cy=y-scrollY+7*Math.sin(land*tau)*(1-land);
+      const brace=Math.sin(land*Math.PI)**2;
+      abseil(cy,kick,brace,turn,u);
+    }
     function draw(now) {
-      const t=still?finish+5:Math.max(0,(now-start)/1000);
+      if($('.still')) return settle();
+      const t=Math.max(0,(now-start)/1000);
       const drifted=!touchOnly.matches && Math.abs(scrollY-expectedScroll)>2;
-      if(width!==document.documentElement.clientWidth || drifted || $('dialog[open]')) return stop();
+      if(width!==document.documentElement.clientWidth) return reflow();
+      if(drifted || $('dialog[open]')) return handoff();
       ctx.clearRect(left,0,w,h);
       if(t<launch) {
         descend(t);
         frame=requestAnimationFrame(draw);
         return;
       }
+      stopRope=null;
+      drawClimb(t);
+    }
+    function drawClimb(t,manual=false,shake=0,freeHand=0) {
       const n=Math.max(0,steps.findLastIndex(step=>step.at<=t));
       const {at,wait,duration,station}=steps[n];
       const p=n===count?0:clamp((t-at-wait)/duration);
       const push=Math.sin(p*Math.PI);
-      const rise=stride*(.35*p+.65*ease((p-.16)/.84));
+      const rise=stride*(manual?p:.35*p+.65*ease((p-.16)/.84));
       const age=t-at;
       const clip=station>=0 && age<wait;
+      if(clip && age>=snapTime && clipped!==station) {
+        clipped=station;
+        if(!still && stops[station]-scrollY>header && stops[station]-scrollY<innerHeight) stopClip=soundClip(x);
+      }
       const grab=clip?ease(age/.24)-ease((age-.7)/.4):0;
-      const lean=-7-1.8*Math.cos((n+p)*Math.PI)-1.5*push-grab*Math.min(8,x/scale-17);
+      const loose=ease(shake/.24)*ease((1-shake)/.23);
+      const lean=-7-1.8*Math.cos((n+p)*Math.PI)-1.5*push-grab*Math.min(8,x/scale-17)+loose*1.8;
       const y=stops[last]-(n*stride+rise)*scale;
       const topTime=t-finish-1.18;
       const fade=1-ease((topTime-.12)/.8);
-      if(!still) {
+      if(!still && !manual) {
+        guided.down=false;
+        guided.pos=n+rise/stride;
+        guided.walk=Math.max(0,topTime);
+        guided.clipAge=clip?age:null;
+        guided.kick=0;
         // Track the route, not individual hip movements, to avoid camera bob.
         const camera=mix(base,summit,(n+p)/count);
         window.scrollTo({top:camera,behavior:'instant'});
@@ -4271,9 +4666,9 @@ function ascent() {
       }
       ctx.restore();
       if(topTime>=0) {
-        if(topTime>=3.06) return settle();
+        if(topTime>=sitEnd) return rest();
         topOut(topTime,x,cy,scale,date.getBoundingClientRect(),dash.getBoundingClientRect());
-        frame=requestAnimationFrame(draw);
+        if(!manual) frame=requestAnimationFrame(draw);
         return;
       }
       // Keep the supporting hand and opposite foot fixed in world space
@@ -4293,9 +4688,13 @@ function ascent() {
         contacts[0].hand[1]=mix(contacts[0].hand[1],-30,grab);
         hand[0]=mix(hand[0],loopX,grab);
         hand[1]=mix(hand[1],loopY-20,grab);
+      } else if(loose) {
+        contacts[freeHand].release=loose;
+        contacts[freeHand].flick=Math.sin(tau*shake*4);
       }
       ctx.save();ctx.translate(x,cy);ctx.scale(scale*fade,scale*fade);
       ctx.translate(0,20);
+      placeTarget(x+lean*scale,cy+10*scale);
       climber(contacts,lean,push);
       ctx.restore();
       if(clip && age>.24) {
@@ -4304,8 +4703,223 @@ function ascent() {
         drawRope([rope.at(-1),[x+loopX*scale,cy+loopY*scale]]);
         ctx.restore();
       }
-      frame=requestAnimationFrame(draw);
+      if(!manual) frame=requestAnimationFrame(draw);
     }
+    // After the guided ride the camera belongs entirely to the visitor.
+    // Follow in units of holds, using the same limb poses and clip times.
+    function rest(state=null) {
+      if(!state || $('.still')) settle();
+      if(still || $('.still')) return;
+      let raf,previous=performance.now(),changed=previous,wall=!!state;
+      let down=state?.down??true,walk=state?.walk??sitEnd;
+      let pos=state?.pos??count,contact=state?.contact??pos,landed=0,slideSound;
+      let kick=state?.kick??0,lastDrop=kick?previous:0;
+      let clipAt=state?.clipAge!=null?previous-state.clipAge*400:0;
+      let entryTime=state?.entryTime??entry;
+      let idleTimer,idleStart=0,freeHand=0,idleSwing=0,pendulum=0;
+      const span=Math.max(distance*.67,base-summit);
+      const topScroll=Math.ceil(summit);
+      // Pin the new scroll mapping at the takeover frame. Preserve the
+      // normal endpoints so neither direction needs a camera correction.
+      const pivot=clamp((expectedScroll-topScroll)/span);
+      const held=pos;
+      function target() {
+        const u=clamp((scrollY-topScroll)/span);
+        if(!state || pivot===0 || pivot===1) return count*(1-u);
+        return u<pivot?mix(count,held,u/pivot):mix(held,0,(u-pivot)/(1-pivot));
+      }
+      function wake() {
+        if(!raf && !document.hidden) raf=requestAnimationFrame(follow);
+      }
+      function scroll() {
+        clearTimeout(idleTimer);
+        idleStart=0;
+        changed=performance.now();
+        if(wall || target()<count) wake();
+      }
+      reflow=()=>animate(button,{fraction:pos/count,down,walk,wall});
+      function resize() {
+        if(width!==document.documentElement.clientWidth) reflow();
+        else scroll();
+      }
+      function silenceSlide() {
+        slideSound?.stop();
+        slideSound=null;
+      }
+      function visibilityChange() {
+        if(document.hidden) {
+          clearTimeout(idleTimer);
+          silenceSlide();
+        }
+        else scroll();
+      }
+      detach=()=>{
+        cancelAnimationFrame(raf);
+        clearTimeout(idleTimer);
+        silenceSlide();
+        window.removeEventListener('scroll',scroll);
+        window.removeEventListener('resize',resize);
+        document.removeEventListener('visibilitychange',visibilityChange);
+      };
+      window.addEventListener('scroll',scroll,{passive:true});
+      window.addEventListener('resize',resize);
+      document.addEventListener('visibilitychange',visibilityChange);
+      function follow(now) {
+        raf=null;
+        if($('.still')) return settle();
+        const dt=Math.min(.05,(now-previous)/1000);
+        previous=now;
+        const goal=target(),top=stops[0]-scrollY;
+        if(!wall) {
+          if(goal===count) return;
+          wall=true;
+          // Skip the seated settling frames on departure.
+          walk=walkEnd+1.58;
+          visibility.disconnect();
+          cancelAnimationFrame(frame);
+          mount();
+        }
+        ctx.clearRect(left,0,w,h);
+        // A fast page jump should not make the climber chase invisible
+        // stations or play a backlog of sounds off screen.
+        if(top+distance<header-90 || top>innerHeight+90) {
+          silenceSlide();
+          if(goal===count) return rest();
+          pos=contact=walk=clipAt=kick=idleSwing=pendulum=0;
+          clipped=-1;
+          seat.hidden=true;
+          return;
+        }
+        seat.hidden=false;
+        if(entryTime<entry) {
+          entryTime=Math.min(entry,entryTime+dt);
+          descend(entryTime,true);
+          wake();
+          return;
+        }
+        const returning=goal===count && pos===count && !clipAt;
+        if(walk>0 || returning) {
+          walk=Math.max(0,Math.min(sitEnd,walk+dt*(returning?2.5:-3.2)));
+          if(walk===sitEnd) return rest();
+          const ledge=date.getBoundingClientRect(),perch=dash.getBoundingClientRect();
+          topOut(walk,x,top,scale,ledge,perch,!returning);
+          landed=now;
+          wake();
+          return;
+        }
+        const delta=goal-pos;
+        if(!idleStart && pendulum>0) {
+          pendulum=Math.max(0,pendulum-dt*2.4);
+          abseil(stops[last]-pos*scale*stride-scrollY,0,0,0,1,pendulum);
+          wake();
+          return;
+        }
+        const idle=(now-changed)/1000;
+        const was=pos;
+        if(delta<0 && !down) {
+          contact=pos;
+          down=true;
+          clipAt=0;
+          clipped=-1;
+        } else if(delta>0 && down) {
+          silenceSlide();
+          if(kick>.01) {
+            // Reverse the vertical travel only once both boots have
+            // returned to the wall. Preserve momentum through the turn.
+            kick=Math.max(0,kick-dt*5);
+            const cy=stops[last]-pos*scale*stride-scrollY;
+            abseil(cy,kick,0);
+            wake();
+            return;
+          }
+          down=false;
+          kick=0;
+        }
+        if(down && delta<0 && contact===pos && !landed) landed=now;
+        const age=(now-landed)/1000;
+        const cap=(down?maxDown:maxUp)/(stride*scale);
+        const speed=Math.min(cap,Math.abs(delta)*10+1.5);
+        if(down && delta<0 && age>.16) {
+          // Never step past an anchor. Land, compress the knees, then
+          // launch the next arc even if one wheel event crossed many dots.
+          const next=stations.find(n=>n<pos)??0;
+          pos=Math.max(goal,next,pos-speed*dt*ease((age-.16)/.16));
+          if(pos===next) {
+            contact=pos;
+            landed=now;
+          }
+        } else if(!down && !clipAt && delta>0) {
+          const next=stations.findLast(n=>n>pos)??count;
+          pos=Math.min(goal,next,pos+speed*dt);
+          if(pos===next) clipAt=now;
+        }
+        const y=stops[last]-pos*scale*stride,cy=y-scrollY;
+        const visible=cy>header-50 && cy<innerHeight+40;
+        const gestureDuration=down?980+idleSwing*850:1400;
+        const gesture=idleStart?clamp((now-idleStart)/gestureDuration):0;
+        if(down) {
+          if(pos<was) {
+            lastDrop=now;
+            idleSwing=0;
+          }
+          const braking=clamp((now-lastDrop-45)/310);
+          const i=Math.max(0,stations.findLastIndex(n=>n>=pos));
+          const next=stations[Math.min(last,i+1)];
+          const away=(contact-pos)*stride*scale,remaining=(pos-next)*stride*scale;
+          // The brake hand arrests vertical motion first. Gravity brings
+          // the feet back to the wall even after scroll events stop.
+          const span=away+remaining;
+          const arc=span>0?4*away*remaining/(span*span)*ease(span/110)*(1-ease(braking)):0;
+          const spring=clamp((gesture-.2)/.62);
+          pendulum=spring>0 && spring<1?idleSwing*Math.sin(Math.PI*spring):0;
+          kick=Math.max(kick-dt*6,Math.min(arc,kick+dt*6));
+          const brace=Math.max(Math.sin(Math.PI*clamp((now-landed)/290))**2,
+            ease(away/72)*Math.sin(Math.PI*ease((braking-.7)/.3)),
+            Math.sin(Math.PI*clamp(gesture/.22))**2,
+            Math.sin(Math.PI*clamp((gesture-.8)/.2))**2);
+          abseil(cy,kick,brace,0,1,pendulum);
+          highlight(rows[i]);
+          const v=clamp((was-pos)*stride*scale/(Math.max(dt,.001)*560));
+          if(visible && v>.04) {
+            slideSound??=ropeSound(x);
+            if(slideSound) {
+              const {source,volume}=slideSound.slide;
+              source.playbackRate.setTargetAtTime(.36+v*1.28,soundContext.currentTime,.04);
+              volume.gain.setTargetAtTime(.07*v,soundContext.currentTime,.035);
+            }
+          } else silenceSlide();
+          if(braking===1 && pos===goal) {
+            contact=pos;
+            landed=0;
+          }
+        } else {
+          const n=Math.floor(pos),step=steps[n];
+          const clipAge=clipAt?(now-clipAt)/400:step.wait;
+          drawClimb(step.at+Math.min(step.wait,clipAge)+(pos-n)*step.duration,true,gesture,freeHand);
+          if(clipAt && clipAge>=step.wait) clipAt=0;
+        }
+        if(pos!==goal || clipAt || idle<.12 || now-lastDrop<370 || now-landed<300 ||
+          (pos===count && !down) || (idleStart && gesture<1) || kick>0) return wake();
+        // No frames between gestures, and no idle sounds on the wall.
+        if(cy>header && cy<innerHeight && !document.hidden) {
+          idleTimer=setTimeout(()=>{
+            // Build toward a full kick only while resting at the same height.
+            if(down) idleSwing=Math.min(1,idleSwing+.12);
+            else freeHand=1-freeHand;
+            idleStart=performance.now();
+            wake();
+          },3500);
+        }
+      }
+      if(state) wake();
+    }
+    if(still) return settle();
+    if(resume && !resume.wall) return rest();
+    mount();
+    if(resume) return rest({...resume,pos:resume.fraction*count});
+    takeOver=handoff;
+    reflow=()=>animate(button,{fraction:guided.pos/count,down:guided.down,walk:guided.walk,wall:true});
+    stopRope=soundRappel(descent,stops,x);
     draw(start);
   };
 }
