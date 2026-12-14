@@ -1907,6 +1907,141 @@ function peekBot(dot) {
   return close;
 }
 
+// Confine the entire light show to the empty strip between GP and the nav.
+// The song's frame loop drives it; the ball has no timer of its own.
+function mirrorBall({x,right,edge,floor,scale},bpm) {
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  const left=Math.floor(x+2),anchor=right-left+46*scale;
+  const ballScale=scale*5/6;
+  const w=Math.ceil(Math.min(edge-left-3,anchor+112)),h=Math.ceil(floor);
+  const dpr=Math.min(devicePixelRatio,2);
+  canvas.className='mirror-ball';
+  canvas.setAttribute('aria-hidden','true');
+  canvas.width=Math.ceil(w*dpr);canvas.height=Math.ceil(h*dpr);
+  canvas.style.cssText=`left:${left}px;width:${w}px;height:${h}px`;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  $('header').append(canvas);
+  const random=randomSource(572);
+  const flecks=Array.from({length:28},()=>({
+    phase:random(),level:random(),speed:.024+random()*.025,size:1.3+random()*1.8
+  }));
+  const palette=[['#ff793e','#1aa0ba','#9861de','#fa684a'],['#ffa475','#70e5ff','#c4afff','#ff9793']];
+  const spots=palette.map(colors=>colors.map(color=>{
+    const spot=document.createElement('canvas'),c=spot.getContext('2d');
+    spot.width=spot.height=32;
+    const glow=c.createRadialGradient(16,16,0,16,16,16);
+    glow.addColorStop(0,color);glow.addColorStop(.24,color+'aa');glow.addColorStop(1,color+'00');
+    disc(c,16,16,16,glow);disc(c,16,16,3.5,color);
+    return spot;
+  }));
+  const silver=['#34445f','#536280','#7587a6','#97aac1','#bdcfe2','#dfedf9','#fff'];
+  const glints=['#ffc491','#94ecf7','#d9c3ff','#ff967c'];
+  const halo=ctx.createRadialGradient(0,0,11,0,0,Math.min(38,(w-anchor)/ballScale));
+  halo.addColorStop(0,'#85cfff66');halo.addColorStop(1,'#85cfff00');
+  // Project the corners of each mirror onto the sphere. Only the front
+  // hemisphere is visible. Reuse the latitude rings and tile colours.
+  const rings=Array.from({length:10},(_,i)=>{
+    const a=(i/9-.5)*Math.PI;
+    return {y:16*Math.sin(a),r:16*Math.cos(a)};
+  });
+  // A rotation repeats every column. Cache one atlas cell per new phase
+  // on demand, rather than painting 99 facets on every frame.
+  const tiles=document.createElement('canvas'),tile=tiles.getContext('2d');
+  const phases=20,cell=72,painted=new Uint8Array(phases);
+  tiles.width=phases*cell;tiles.height=cell;
+  function paintTile(ctx,index) {
+    painted[index]=1;
+    ctx.setTransform(2,0,0,2,(index+.5)*cell,cell/2);
+    ctx.strokeStyle='#1b2b41';ctx.lineWidth=.55;
+    disc(ctx,0,0,16.6,'#27374b');
+    for(let j=0;j<11;j++) {
+      const lon=(j-6+index/phases)*Math.PI/10;
+      const a=Math.max(-Math.PI/2,lon),b=Math.min(Math.PI/2,lon+Math.PI/10);
+      const u=Math.sin(a),v=Math.sin(b),p=Math.cos(a),q=Math.cos(b);
+      for(let i=0;i<9;i++) {
+        const top=rings[i],bottom=rings[i+1];
+        const nx=(u+v)*(top.r+bottom.r)/64,ny=(top.y+bottom.y)/32;
+        const nz=(p+q)*(top.r+bottom.r)/64;
+        const gleam=Math.max(0,1-5*((nx+.38)**2+(ny+.4)**2),
+          1-8*((nx-.54)**2+(ny-.19)**2));
+        const shine=gleam*4.5+2.5*nz-ny*1.3+Math.sin(19*nx+31*ny)*1.25;
+        const tint=Math.sin(13*nx-18*ny);
+        ctx.fillStyle=shine>5.5?'#fff':tint>.8 && shine>1?glints[i%4]:
+          silver[Math.min(6,Math.max(0,Math.round(shine)))];
+        ctx.beginPath();
+        ctx.moveTo(top.r*u,top.y+top.r*p*.13);
+        ctx.lineTo(top.r*v,top.y+top.r*q*.13);
+        ctx.lineTo(bottom.r*v,bottom.y+bottom.r*q*.13);
+        ctx.lineTo(bottom.r*u,bottom.y+bottom.r*p*.13);
+        ctx.closePath();ctx.fill();ctx.stroke();
+      }
+    }
+  }
+  function sphere(beat) {
+    const index=Math.floor(beat*.31*phases)%phases;
+    if(!painted[index]) paintTile(tile,index);
+    disc(ctx,0,0,38,halo);
+    ctx.rotate(.17);
+    ctx.drawImage(tiles,index*cell,0,cell,cell,-18,-18,36,36);
+    for(const [x,y,phase] of [[-8,-7,0],[10,5,.5]]) {
+      const r=2+5*Math.max(0,Math.cos(tau*(beat/4+phase)))**6;
+      ctx.fillStyle='#fff';
+      ctx.beginPath();
+      ctx.moveTo(x-r,y);ctx.lineTo(x-1,y-1);ctx.lineTo(x,y-r*1.22);
+      ctx.lineTo(x+1,y-1);ctx.lineTo(x+r,y);ctx.lineTo(x+1,y+1);
+      ctx.lineTo(x,y+r*1.22);ctx.lineTo(x-1,y+1);ctx.fill();
+    }
+  }
+  let last=-1;
+  function draw(beat,hit) {
+    // One redraw per 1/30 s of audio, even on high refresh displays.
+    const frame=Math.floor(beat*30*60/bpm);
+    if(frame===last) return;
+    last=frame;
+    const night=document.documentElement.classList.contains('night');
+    const down=Math.min(1,beat/2),up=Math.max(0,(beat-30)/3);
+    const swing=Math.max(0,beat-2);
+    const cx=anchor+scale*5*Math.sin(swing*1.65)*Math.exp(-swing*.24);
+    const cy=-20+(floor*.42+20)*(down*down-up*up)
+      +9*Math.sin(swing*3.3)*Math.exp(-swing*1.55);
+    const light=Math.min(1,Math.max(0,beat-1.6),Math.max(0,31.5-beat))*(.8+.2*hit);
+    ctx.clearRect(0,0,w,h);
+    ctx.save();
+    if(light) {
+      const colors=palette[+night],lights=spots[+night];
+      // Soft fans sweep across the dance floor. Small reflected tiles
+      // travel in shallow arcs, fading at either edge rather than wrapping.
+      for(let i=0;i<3;i++) {
+        const tx=w*(.14+i*.32+.16*Math.sin(beat*.31+i*2));
+        const spread=w*(.065+.024*Math.sin(beat*.45+i));
+        const ray=ctx.createLinearGradient(cx,cy,tx,floor);
+        ray.addColorStop(0,colors[i]+'00');
+        ray.addColorStop(.3,colors[i]+'aa');ray.addColorStop(1,colors[i]+'22');
+        ctx.globalAlpha=light*(night ? .31 : .22);
+        ctx.fillStyle=ray;
+        ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(tx-spread,floor);
+        ctx.lineTo(tx+spread,floor);ctx.fill();
+        ctx.fillStyle=colors[i];
+        ctx.beginPath();ctx.ellipse(tx,floor-2,spread,2,0,0,tau);ctx.fill();
+      }
+      for(let i=0;i<flecks.length;i++) {
+        const f=flecks[i],u=(beat*f.speed+f.phase)%1;
+        const x=w*u,y=(h-14)*f.level+7+5*Math.sin(u*tau+f.level*4);
+        const r=f.size*2.7;
+        ctx.globalAlpha=light*(night ? .95 : .68)*Math.sin(Math.PI*u)*(.62+.38*Math.cos(beat*1.4+i));
+        ctx.drawImage(lights[i%4],x-r,y-r*.7,2*r,1.4*r);
+      }
+    }
+    ctx.globalAlpha=1;
+    path(ctx,[[anchor,0],[cx,cy]],night?'#a5b4cb':'#637184',1);
+    ctx.translate(cx,cy);ctx.scale(ballScale,ballScale);
+    ctx.fillStyle='#647388';ctx.fillRect(-3,-19,6,4);
+    sphere(beat);
+    ctx.restore();
+  }
+  return {draw,remove:()=>canvas.remove()};
+}
+
 // A tiny guest performer. All choreography is in song beats, including the
 // landing and the foot swings, so a dropped frame never puts it out of time.
 function beatBot(bpm) {
@@ -1923,7 +2058,7 @@ function beatBot(bpm) {
   const {ink,shell,steel,orange,panel,helmet}=robotArt(pen);
   const mix=(a,b,t)=>a+(b-a)*t;
   const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
-  let route,lastX,lastY,retired=false,freeFrame,freeStart;
+  let route,lastX,lastY,retired=false,freeFrame,freeStart,disco;
   function measure() {
     const dot=logo.getBoundingClientRect(),rail=seat.getBoundingClientRect();
     const floor=$('header').getBoundingClientRect().bottom-1;
@@ -1933,17 +2068,22 @@ function beatBot(bpm) {
     const edge=($('#navigation').getBoundingClientRect().left || $('.theme').getBoundingClientRect().left);
     const label=$('.song span').getBoundingClientRect();
     // Choose a clear vertical lane through both the nav and the song label.
-    const right=Math.max(x+7,Math.min(edge-27*scale,(label.width?label.left:$('.song').getBoundingClientRect().left)-30*scale,x+174*scale));
+    const right=Math.max(x+7,Math.min(edge-72*scale,(label.width?label.left:$('.song').getBoundingClientRect().left)-30*scale,x+174*scale));
     const size=96*scale;
     lastX=lastY=null;
     canvas.width=canvas.height=Math.ceil(size*devicePixelRatio);
     canvas.style.width=canvas.style.height=`${size}px`;
     pen.lineCap=pen.lineJoin='round';
-    return {x,y,end,right,scale,floor,seatY:rail.top+1+scrollY};
+    return {x,y,end,right,edge,scale,floor,seatY:rail.top+1+scrollY};
   }
-  function invalidate() { cancelFetch();route=null; }
+  function clearDisco() {
+    disco?.remove();
+    disco=null;
+  }
+  function invalidate() { clearDisco();cancelFetch();route=null; }
   function stop() {
     retired=true;
+    clearDisco();
     cancelFetch();
     cancelAnimationFrame(freeFrame);
     button.remove();
@@ -1963,6 +2103,7 @@ function beatBot(bpm) {
   }
   function finish() {
     if(!button.isConnected) return;
+    clearDisco();
     freeStart=performance.now()-pulse*1000;
     window.addEventListener('scroll',wake,{passive:true});
     window.addEventListener('resize',wake);
@@ -2313,6 +2454,10 @@ function beatBot(bpm) {
     const hidden=rail<floor+30*scale || document.body.classList.contains('immersed') || $('#navigation').classList.contains('open');
     if(button.hidden!==hidden) button.hidden=hidden;
     logo.classList.toggle('dancing',!hidden);
+    if(!hidden && !freeStart && !perched && b>=.5 && b<17) {
+      disco ??=mirrorBall(route,bpm);
+      disco.draw(2*b-1,ease(1-(seconds-Math.max(...hits))/.28));
+    } else if(disco) clearDisco();
     if(hidden) {cancelFetch();pulse=seconds;return;}
     if(grab) return;
     // Keep the seated groove on the song clock, including on high-refresh displays.

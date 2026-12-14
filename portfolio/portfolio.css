@@ -78,6 +78,7 @@ nav a:hover::after, nav a[aria-current]::after { transform: scaleX(1); }
 .eyebrow { display: flex; align-items: center; gap: .85rem; }
 .eyebrow i { height: 2px; width: 36px; background: var(--orange); }
 .logo .dot.dancing { visibility: hidden; }
+.mirror-ball { position: absolute; top: 0; pointer-events: none; }
 .logo .dot.peeking { color: transparent; }
 .logo .dot.peeking:not(:focus-visible)::after { box-shadow: none; }
 .robot-peek { position: absolute; left: 63%; top: 77%; translate: -50% -50%; width: 128px; height: 128px; pointer-events: none; }
