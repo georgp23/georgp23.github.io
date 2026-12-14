@@ -56,11 +56,20 @@ nav a:hover::after, nav a[aria-current]::after { transform: scaleX(1); }
 .immersed .hero { overflow: hidden; }
 #work { position: relative; }
 .project-run { position: absolute; top: 0; z-index: 3; pointer-events: none; }
-#work.launched .dot { color: transparent; }
-#work.launched .dot::after { box-shadow: none; }
-#work.launched .art, #work.launched .art canvas { transform: none !important; transition: none; }
-#work.launched .preview { visibility: hidden; }
+#work:is(.launched,.crashed) .dot { color: transparent; }
+#work:is(.launched,.crashed) .dot::after { box-shadow: none; }
+#work.launched .art, #work.launched .art canvas, #work.crashed [data-open=collisions] :is(.art,canvas) { transform: none !important; transition: none; }
+#work.launched .preview, #work.crashed [data-open=collisions] .preview { visibility: hidden; }
 .art .fracture { position: absolute; inset: 0; pointer-events: none; }
+.runaway { position: absolute; z-index: 3; width: clamp(70px,7.4vw,112px); translate: -50% -50%; filter: drop-shadow(0 4px 4px #09132550); }
+.runaway canvas { display: block; width: 100%; }
+.runaway::after { content: ""; position: absolute; inset: -6px; }
+.runaway.parked { left: 89%; top: calc(100% + 19px); rotate: 7deg; }
+#contact .dot.folding { color: transparent; }
+#contact .dot.folding::after { box-shadow: none; }
+.cable-stop { font-style: normal; }
+.extension { position: absolute; inset: 0 auto auto 0; width: 100%; height: 1px; overflow: visible; stroke: var(--ink); stroke-width: 1.5; pointer-events: none; z-index: 2; }
+.extension circle { fill: var(--orange); stroke: var(--paper); }
 .intro { padding-block: clamp(4rem,6.15vw,7rem) clamp(3.6rem,5.5vw,6rem); pointer-events: none; }
 .intro a, .intro button, .intro p, .intro h1 { pointer-events: auto; width: fit-content; }
 .eyebrow, small, .kind, .end, .scene-toggle, .socials span { font: 500 .77rem/1.5 var(--mono); }
@@ -242,6 +251,17 @@ small { display: block; color: var(--body); margin-bottom: .5rem; }
 #skills li span:lang(ja) { font-family: "Yu Gothic", "Hiragino Sans", sans-serif; }
 #skills li { border-color: var(--kind); background: color-mix(in srgb,var(--kind) 10%,transparent); padding-left: 1.4rem; position: relative; }
 #skills li::before { content: ""; position: absolute; width: 6px; height: 6px; top: calc(50% - 3px); left: 8px; border-radius: 50%; background: var(--kind); }
+#about .dot.in-play { color: transparent; }
+#about .dot.in-play::after { box-shadow: none; }
+.pinball { position: relative; border: 1px solid var(--line); border-radius: 22px; padding: 0 10px; }
+.pinball #skills { justify-content: center; row-gap: 14px; padding: 35px 0 70px; }
+.pinball #skills li::before { box-shadow: 0 0 0 3px var(--paper),0 0 0 4px var(--kind); }
+.pinball canvas { position: absolute; inset: 0; pointer-events: none; width: 100%; height: 100%; }
+.pinball .paddles { position: absolute; inset: auto 0 0; display: flex; }
+.paddles button { width: 50%; height: 64px; touch-action: manipulation; }
+.pin-controls { display: flex; align-items: center; gap: 1rem; margin-top: .7rem; font: 500 .78rem var(--mono); }
+.pin-controls button { min-height: 38px; text-decoration: underline; text-underline-offset: 4px; }
+.pin-controls output { margin-right: auto; }
 .principles { margin-top: 5rem; }
 .principles > div:first-child p { max-width: 38ch; }
 details, .awards a { border-bottom: 1px solid var(--line); }
@@ -251,6 +271,124 @@ summary::after { content: "+"; font-size: 1.6rem; font-weight: 400; }
 details[open] summary::after { content: "−"; }
 .block details p { margin: 0 2rem 1.4rem 0; }
 #credentials { border-top: 1px solid var(--line); }
+#credentials.universe {
+  margin-inline: 0; padding-inline: var(--edge); position: relative; isolation: isolate;
+  background: #000; color: #fff; --body: #d7e2f1; --line: #deeaff45;
+  text-shadow: 0 1px 4px #000,0 0 12px #000;
+}
+.universe .deep-space { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; }
+:root:not(.still) #credentials.universe { animation: nightfall 1.45s ease-out; }
+@keyframes nightfall {
+  from { background: var(--paper); color: var(--ink); text-shadow: none; }
+  36% { background: #10223b; color: white; }
+  to { background: #000; }
+}
+.sky-pin { display: none; }
+.universe .sky-pin:not([hidden]) {
+  display: block; position: absolute; left: -7px; top: -7px; width: 14px; height: 14px;
+  pointer-events: none; border-radius: 50%; border: 1px solid #ffc6a4ad;
+}
+.universe .sky-pin.lit {
+  border-color: var(--orange); box-shadow: 0 0 16px 4px #ff642b99;
+  background: radial-gradient(circle,white 12%,#ffd493 24%,#ff702a66 48%,transparent 70%);
+}
+.universe .scope .barrel { transform: rotate(var(--bearing,-34deg)); }
+.universe .scope :is(.target,.barrel),.universe .scope > circle { opacity: 0; }
+.universe::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1;
+  background: linear-gradient(90deg,transparent 19%,#0003 28%,transparent 39%,transparent 41%,#0009 47%,#0008 73%,transparent 97%);
+}
+.universe .awards a:hover,.universe .awards a:focus-visible { color: #ff9664; }
+.universe .scope { filter: drop-shadow(0 0 5px black); }
+.universe .observatory { position: relative; cursor: zoom-in; }
+.scope-model { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; filter: drop-shadow(0 0 5px black); }
+.sky-view:empty { display: none; }
+.sky-view { display: block; position: absolute; top: 100%; width: 100%; font: 500 .7rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: #ffe3cf; }
+.universe .dot { text-shadow: 0 0 14px #ff692b; }
+dialog.eyepiece {
+  width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; margin: 0;
+  border-radius: 0; background: black; color: #fff; overflow: hidden; user-select: none; animation: none;
+}
+.eyepiece::backdrop { background: transparent; }
+.eyepiece.travelling::backdrop { animation: eye-adjust var(--travel-time) ease-in-out both; }
+.eyepiece.returning::backdrop { animation-name: eye-return; animation-direction: reverse; }
+@keyframes eye-adjust {
+  0%,4% { background: transparent; }
+  54%,100% { background: #000; }
+}
+@keyframes eye-return {
+  0%,61.7% { background: transparent; }
+  81.6%,100% { background: #000; }
+}
+.eyepiece.travelling > * { pointer-events: none; }
+.lens-rim {
+  position: absolute; top: -100px; left: -100px; width: 200px; height: 200px; border-radius: 50%;
+  background: radial-gradient(circle closest-side,transparent 60%,#18263080 66%,#020507 70%,
+    #364656 71%,#0a1018 73%,#101b27 79%,#536170 80%,#303b46 81%,#131c26 82%,#020406 93%,#78818b 95%,#111821 97%);
+}
+.eyepiece .deep-space { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.eyepiece .deep-space:active { cursor: grabbing; }
+.optics { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse,#0000 49%,#0009 100%); }
+.optics::before,.optics::after,.optics i { content: ""; position: absolute; top: 50%; left: 50%; translate: -50% -50%; aspect-ratio: 1; border-radius: 50%; }
+.optics::before {
+  width: 87vmin; background: repeating-conic-gradient(#fffb 0deg .13deg,transparent .13deg 3deg);
+  mask-image: radial-gradient(closest-side,transparent 98.6%,#000 98.6%);
+}
+.optics::after { width: 88vmin; border: 1px solid #fff3; }
+.optics i { width: 74px; background: linear-gradient(#ff936b 0 0) center/1px 100% no-repeat,linear-gradient(#ff936b 0 0) center/100% 1px no-repeat; mask-image: radial-gradient(closest-side,transparent 56%,black 57%); }
+.scope-top,.scope-bottom { position: absolute; inset-inline: clamp(16px,4vw,70px); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+.scope-top { top: max(20px,env(safe-area-inset-top)); font: 500 .8rem var(--mono); letter-spacing: .13em; text-transform: uppercase; }
+.scope-top .sky-home::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 12px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 10px var(--orange); }
+.scope-bottom { bottom: max(32px,env(safe-area-inset-bottom)); }
+.scope-bottom > div { display: flex; align-items: center; gap: .85rem; }
+.destinations strong { font-size: clamp(1.2rem,2vw,2.2rem); letter-spacing: -.04em; }
+.magnification output,.scope-guide { font: 500 .8rem var(--mono); }
+.magnification output { width: 5ch; text-align: center; }
+.eyepiece button { pointer-events: auto; background: #0009; border: 1px solid #fff6; border-radius: 50%; display: grid; place-items: center; width: 46px; height: 46px; font-size: 1.4rem; }
+.eyepiece button:hover { border-color: var(--orange); color: var(--orange); }
+.eyepiece button svg { width: 20px; }
+.eyepiece .sky-home { display: block; width: auto; background: transparent; border: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; }
+.sky-labels { position: absolute; inset: 0; pointer-events: none; }
+.eyepiece .sky-marker {
+  position: absolute; left: -20px; top: -20px; width: 40px; height: 40px;
+  border: 1px solid #ffcfacb8; background: transparent; color: transparent; font-size: 0;
+}
+.eyepiece .sky-marker[hidden] { display: none; }
+.sky-marker span {
+  position: absolute; left: 50%; top: 100%; translate: -50% 6px; color: white;
+  text-shadow: 0 1px 3px #000,0 0 5px black; font: 500 .74rem var(--mono); white-space: nowrap;
+  background: #0009; box-shadow: 0 0 8px 3px #0009;
+}
+.sky-marker span::before { content: attr(data-id); color: #ffae7d; margin-right: .4em; }
+.sky-marker:is(:hover,:focus-visible) span { color: #ffae7d; }
+.sky-award {
+  position: absolute; left: 50%; top: 58%; translate: -50% 0; width: min(90%,430px);
+  text-align: center; text-shadow: 0 1px 4px black,0 0 14px black;
+}
+.sky-award::before {
+  content: ""; position: absolute; inset: -22px -14px; background: #000c;
+  border-radius: 40%; filter: blur(14px); z-index: -1; pointer-events: none;
+}
+.sky-award small { color: #ffbf97; font: 500 .75rem var(--mono); }
+.sky-award strong { font-size: clamp(1rem,2vw,1.35rem); letter-spacing: -.025em; }
+.sky-award a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.scope-guide { position: absolute; top: 36px; left: 50%; translate: -50% 0; color: #c7cfdb; pointer-events: none; white-space: nowrap; }
+@media (max-width: 760px) {
+  .sky-marker span { font-size: .64rem; }
+  .scope-guide { top: 86px; font-size: .7rem; width: 90%; white-space: normal; text-align: center; text-wrap: balance; }
+  .scope-bottom { flex-direction: column; gap: .9rem; bottom: max(16px,env(safe-area-inset-bottom)); }
+  .destinations { width: 100%; justify-content: space-between; }
+}
+@media (max-height: 520px) {
+  .scope-guide { display: none; }
+  .scope-bottom { flex-direction: row; bottom: 8px; }
+  .scope-bottom > div { gap: .4rem; width: auto; }
+}
+@media (max-width:820px) {
+  #credentials.universe > div:first-child { margin-bottom: clamp(11rem,48vw,17rem); }
+  .universe::before { background: linear-gradient(transparent calc(var(--award-top) - 42px),#000a var(--award-top),#0005 90%,transparent); }
+  .sky-view { width: max-content; right: 0; font-size: .62rem; }
+}
 .observatory { width: min(85%,350px); margin-top: 3.5rem; }
 .scope { width: 100%; height: auto; overflow: visible; }
 .observatory:is(:hover,:focus-visible) .target { stroke-width: 4; }
@@ -278,6 +416,10 @@ footer a:hover { color: #ff855b; }
 
 /* Project notebooks and the printable résumé */
 body:has(dialog[open]) { overflow: hidden; }
+/* Keep the underlying landscape at its pre-dialog width without reserving
+   a scrollbar gutter in the full-screen telescope's own viewport. */
+body:has(.eyepiece[open]) { margin-inline-end: var(--scope-gutter,0px); }
+body:has(.eyepiece[open]) #credentials.universe { box-shadow: var(--scope-gutter,0px) 0 #000; }
 dialog { border: 0; border-radius: 18px; background: var(--paper); color: var(--ink); padding: clamp(1.4rem,4vw,3.25rem); width: min(760px,94vw); max-height: 92dvh; overscroll-behavior: contain; }
 dialog[open] { animation: enter .25s ease-out; }
 @keyframes enter { from { transform: translateY(14px); opacity: 0; } }
@@ -340,6 +482,7 @@ dialog .stack { font: .85rem/1.75 var(--mono); margin: 1.6rem 0; }
   .actions .button { padding: 0 1rem; min-height: 46px; font-size: .88rem; }
   .socials { gap: .95rem; }
   .cards { grid-template-columns: 1fr; gap: 2.2rem; }
+  .runaway.parked { left: 16%; rotate: 173deg; }
   .art { width: 42%; float: left; margin-right: 5%; }
   .kind { margin-top: .4rem; }
   .project strong { font-size: 1.7rem; }
@@ -464,7 +607,17 @@ dialog .stack { font: .85rem/1.75 var(--mono); margin: 1.6rem 0; }
 .gondola span { top: -30%; }
 .night .gondola svg g path:nth-child(3) { fill: #ffe790; }
 .night .gondola svg { filter: drop-shadow(0 0 12px #ffb233aa); }
-.gondola.riding svg { animation: depart .95s ease-in forwards; }
+.gondola.riding { animation: none; z-index: 4; }
+.gondola.riding svg { animation: none; display: block; transform-origin: 50% 4%; }
+.gondola.riding svg { overflow: visible; }
+.gondola.riding g path:first-child { stroke: url(#grip-heat); filter: drop-shadow(0 0 var(--glow) #ff6326); }
+.gondola.riding::after {
+  content: ""; pointer-events: none; position: absolute; left: 50%; top: 4%;
+  translate: -50% -50%; width: 420%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle,#fff3aa 0%,#ff8524aa 7%,#ff620449 34%,transparent 70%);
+  scale: var(--radiance); opacity: var(--radiance);
+}
+.gondola.riding span { display: none; }
 @keyframes ride {
   0% { left: 6%; top: 95.82%; animation-timing-function: linear; }
   25% { left: 28%; top: 84.65%; animation-timing-function: linear; }
@@ -473,7 +626,6 @@ dialog .stack { font: .85rem/1.75 var(--mono); margin: 1.6rem 0; }
   100% { left: 94%; top: 9.87%; }
 }
 @keyframes sway { from { rotate: -4deg; } to { rotate: 4deg; } }
-@keyframes depart { 25% { transform: rotate(-12deg) scale(1.2); } to { transform: translate(12vw,55vh) rotate(22deg) scale(4); } }
 .trails { z-index: 1; }
 .signal,.signal b { position: absolute; width: 2px; height: 2px; border-radius: 50%; }
 .signal::before { content: ""; position: absolute; inset: -45px; border-radius: 50%; border: 2px solid var(--orange); animation: ping .95s both; }

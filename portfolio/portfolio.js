@@ -593,17 +593,7 @@ function landscape() {
     const box=scene.getBoundingClientRect();
     signal(e.clientX-box.left,e.clientY-box.top);
   });
-  const car = $('.gondola');
-  car.onclick = () => {
-    if (car.classList.contains('riding')) return;
-    car.classList.add('riding');
-    setTimeout(() => {
-      if (document.body.classList.contains('immersed')) immerse(false);
-      $('#work').scrollIntoView({behavior:controls.motion.checked?'smooth':'instant'});
-      $('.project').focus({preventScroll:true});
-      car.classList.remove('riding');
-    },controls.motion.checked?900:0);
-  };
+  cableRide(immerse);
   function update(event) {
     const name = event?.target?.name;
     if (name==='night') followSystem=false;
@@ -664,6 +654,151 @@ function landscape() {
     const {y,colour}=patches[{L:0,M:3,H:6}[hit]];
     drum(colour,when,.42);
     if(controls.motion.checked) signal(x,y);
+  };
+}
+
+function cableRide(immerse) {
+  const car=$('.gondola'),cabin=$('svg',car),home=car.parentElement;
+  const work=$('#work'),letter=$('.cable-stop',work),hero=$('.hero');
+  const wire=$('.wire path',home),label=car.getAttribute('aria-label');
+  const glow=$('#grip-heat',car);
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.classList.add('extension');
+  svg.setAttribute('aria-hidden','true');
+  svg.innerHTML='<path/><path/><circle r="4"/>';
+  const [line,mast,brake]=svg.children;
+  let frame,follow,parked=false,sway,rideTime,previousY;
+  let tilt=0,speed=0;
+  const clamp=v=>Math.min(1,Math.max(0,v));
+  const ease=v=>v*v*(3-2*v);
+  const observer=new ResizeObserver(()=>{if(parked) dock();});
+  function track(u) {
+    // The original wire is a quadratic Bézier, with the tower at u=0.
+    const point=new DOMPoint(600*u,125*(1-u)**2+216*(1-u)*u).matrixTransform(wire.getScreenCTM());
+    const box=work.getBoundingClientRect();
+    return {x:point.x-box.left,y:point.y-box.top};
+  }
+  function anchors() {
+    const a=track(0),box=work.getBoundingClientRect(),l=letter.getBoundingClientRect();
+    const x=l.left+l.width*.62-box.left,top=l.top+l.height*.19-box.top;
+    // Extend the ascender into a short support, leaving the word readable.
+    const y=top-car.offsetHeight-4;
+    const sag=Math.min(25,Math.abs(a.x-x)*.06);
+    line.setAttribute('d',`M${a.x} ${a.y} Q${(a.x+x)/2} ${(a.y+y)/2+sag} ${x} ${y}`);
+    mast.setAttribute('d',`M${x} ${y}V${top}m-6 0h12`);
+    brake.setAttribute('cx',x);brake.setAttribute('cy',y);
+    return {a,x,y,sag};
+  }
+  function place(x,y,angle,heat) {
+    car.style.left=`${x}px`;
+    car.style.top=`${y}px`;
+    cabin.style.rotate=`${angle}deg`;
+    glow.setAttribute('r',.01+heat*42);
+    car.style.setProperty('--glow',`${heat*6}px`);
+    car.style.setProperty('--radiance',clamp((heat-.43)/.57));
+  }
+  function dock() {
+    const {x,y}=anchors();
+    place(x,y,0,0);
+    parked=true;
+    previousY=scrollY;
+  }
+  function reset() {
+    parked=follow=false;
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+    cancelAnimationFrame(sway);
+    sway=tilt=speed=0;
+    svg.remove();
+    home.style.removeProperty('transform');
+    home.append(car);
+    car.classList.remove('riding');
+    car.removeAttribute('style');
+    cabin.style.removeProperty('rotate');
+    car.setAttribute('aria-label',label);
+    const ride=car.getAnimations().find(a=>a.animationName==='ride');
+    if(ride) ride.currentTime=rideTime;
+  }
+  for(const event of ['wheel','pointerdown','keydown']) {
+    window.addEventListener(event,()=>{follow=false;},{passive:true});
+  }
+  function jiggle() {
+    speed=(speed-tilt*.065)*.87;
+    tilt+=speed;
+    if($('.still') || Math.abs(tilt)+Math.abs(speed)<.03) {
+      sway=tilt=speed=0;
+    } else sway=requestAnimationFrame(jiggle);
+    cabin.style.rotate=`${tilt}deg`;
+  }
+  window.addEventListener('scroll',()=>{
+    if(!parked || $('.still')) return;
+    const delta=scrollY-previousY;
+    previousY=scrollY;
+    const rect=car.getBoundingClientRect();
+    if(rect.bottom<0 || rect.top>innerHeight) return;
+    speed=Math.max(-1.5,Math.min(1.5,speed+delta*.025));
+    if(!sway) sway=requestAnimationFrame(jiggle);
+  },{passive:true});
+  car.onclick=()=>{
+    if(car.classList.contains('riding')) return reset();
+    if(document.body.classList.contains('immersed')) immerse(false);
+    home.style.transform=getComputedStyle(home).transform;
+    const u=car.offsetLeft/home.offsetWidth;
+    rideTime=car.getAnimations().find(a=>a.animationName==='ride')?.currentTime ?? 0;
+    car.classList.add('riding');
+    car.setAttribute('aria-label','Return cable car to the mountain');
+    work.append(svg,car);
+    observer.observe(hero);
+    observer.observe(work);
+    const scrollStart=scrollY;
+    const distance=Math.max(0,work.getBoundingClientRect().top-$('header').offsetHeight-52);
+    // Integrate travel time over short lengths of cable. Steeper segments
+    // have a higher target speed; inertia smooths the change at the tower.
+    const initial=anchors(),start=performance.now();
+    const samples=[{t:0,heat:0}];
+    let prev=track(u),velocity=85,segment=1;
+    for(let i=1;i<=120;i++) {
+      const s=(i-60)/60,{a,x,y,sag}=initial;
+      const next=s<0?track(-s*u):{x:a.x+(x-a.x)*s,y:a.y+(y-a.y)*s+2*sag*s*(1-s)};
+      const dy=next.y-prev.y,length=Math.hypot(next.x-prev.x,dy);
+      const slope=Math.asin(clamp(dy/(length || 1)))/(Math.PI/2);
+      const target=140+Math.min(1250,innerWidth)*1.55*slope;
+      velocity+=(target-velocity)*(1-Math.exp(-length/70));
+      samples.push({t:samples[i-1].t+length/velocity,heat:clamp((velocity-85)/650+slope*.48)});
+      prev=next;
+    }
+    const arrival=samples.at(-1).t;
+    follow=true;
+    function travel(now) {
+      if($('.still')) {
+        if(follow) window.scrollTo({top:scrollStart+distance,behavior:'instant'});
+        return dock();
+      }
+      const t=Math.max(0,(now-start)/1000);
+      while(segment<120 && samples[segment].t<t) segment++;
+      const from=samples[segment-1],to=samples[segment];
+      const f=clamp((t-from.t)/(to.t-from.t || 1));
+      const progress=(segment-1+f)/60,impact=t-arrival;
+      const p=clamp(progress),s=clamp(progress-1);
+      const {a,x,y,sag}=anchors();
+      if(follow && impact<.4) {
+        const scroll=.24*ease(p)+.76*ease(s);
+        window.scrollTo({top:scrollStart+distance*scroll,behavior:'instant'});
+      }
+      if(impact>=0) {
+        // The grip stops dead. Momentum carries the cabin over the axle
+        // once, then gravity takes over with successively smaller swings.
+        const loop=clamp(impact/.78),swing=Math.max(0,impact-.78);
+        const angle=360*loop-26*(1-loop)+72*Math.sin(swing*8)*Math.exp(-1.65*swing);
+        place(x,y,angle,samples.at(-1).heat*(1-clamp(impact/1.25)));
+        if(impact>4) return dock();
+      } else {
+        const pos=p<1?track(u*(1-p)):{x:a.x+(x-a.x)*s,y:a.y+(y-a.y)*s+2*sag*s*(1-s)};
+        place(pos.x,pos.y,-12*p-14*s,from.heat+(to.heat-from.heat)*f);
+      }
+      frame=requestAnimationFrame(travel);
+    }
+    travel(start);
   };
 }
 
@@ -1369,7 +1504,7 @@ function experience() {
   let aimedAt;
   all('.awards a').forEach((award,index) => {
     const aim = () => {
-      if (aimedAt===index) return;
+      if (scope.closest('.universe') || aimedAt===index) return;
       aimedAt=index;
       scope.style.setProperty('--angle', `${index*21-64}deg`);
       if ($('.still')) return;
@@ -1425,6 +1560,8 @@ function instrumentEffects(audio,master) {
 }
 
 function piano(title) {
+  const nylon=['localhost','127.0.0.1','[::1]'].includes(location.hostname) &&
+    new URLSearchParams(location.search).get('instrument')==='nylon';
   const glideSeconds=.23;
   const toggle=$('.piano'), keys=all('i',title),hero=title.closest('.hero');
   const midi=[48,52,55,57,60,62,64,67,69,72,74,76];
@@ -1664,8 +1801,12 @@ function piano(title) {
     voice.bus=audio.createGain();
     voice.bus.connect(space.input);
     const hz=frequencies[i],volume=dot ? .21 : velocity;
-    // Keep the piano attack and let only the lower partials sustain.
-    for(const [ratio,level,decay] of [[1,.105,1.8],[1.002,.048,1.4],[2.001,.054,.95],[3.004,.024,.6],[4.01,.019,.31],[6.04,.016,.12]]) {
+    // A finger pluck near a quarter of the string suppresses the fourth
+    // harmonic. The upper harmonics die away well before the warm body tone.
+    const partials=nylon
+      ? [[1,.155,2.4],[2,.073,1.24],[3,.032,.65],[5,.016,.26],[6,.012,.16],[7,.007,.09]]
+      : [[1,.105,1.8],[1.002,.048,1.4],[2.001,.054,.95],[3.004,.024,.6],[4.01,.019,.31],[6.04,.016,.12]];
+    for(const [ratio,level,decay] of partials) {
       const string=audio.createOscillator(), env=audio.createGain();
       string.frequency.value=hz*ratio;
       string.detune.value=bend;
@@ -1674,9 +1815,10 @@ function piano(title) {
       // Softer strokes lose upper partials first. Let the accompaniment
       // die away under the melody rather than sustaining like an organ.
       const attack=level*volume*(part && ratio>2 ? Math.min(1,velocity) : 1);
-      env.gain.linearRampToValueAtTime(attack,start+.006);
-      if(part) env.gain.exponentialRampToValueAtTime(attack*.48,start+.11);
-      env.gain.exponentialRampToValueAtTime(sustain?attack*(part ? .13 : .36):.0001,start+decay);
+      env.gain.linearRampToValueAtTime(attack,start+(nylon ? .003 : .006));
+      if(nylon) env.gain.exponentialRampToValueAtTime(attack*.54,start+.056);
+      else if(part) env.gain.exponentialRampToValueAtTime(attack*.48,start+.11);
+      env.gain.exponentialRampToValueAtTime(sustain?attack*(nylon ? .075 : part ? .13 : .36):.0001,start+decay);
       string.connect(env).connect(voice.bus);
       string.start(start);
       voice.strings.push(string);
@@ -2294,7 +2436,11 @@ function piano(title) {
       else maker.toggleMaker();
     };
   }
-  return {bind,burst};
+  function bumper(i) {
+    enable();
+    if(audio && !muted && i!==undefined) sound(i,false,audio.currentTime,null,false,null,.42);
+  }
+  return {bind,burst,bumper};
 }
 
 // The map stays intact beneath a removable layer of refracted glass.
@@ -2385,20 +2531,29 @@ function projectDrive() {
   canvas.className='project-run';
   canvas.setAttribute('aria-hidden','true');
   const clamp=n=>Math.max(0,Math.min(1,n));
-  let frame,timer,glass,shake,follow;
+  const racer=document.createElement('button');
+  racer.className='runaway';
+  racer.setAttribute('aria-label','Return the race car and repair the map');
+  racer.onclick=stop;
+  let frame,glass,shake,follow;
   function stop() {
     cancelAnimationFrame(frame);
-    clearTimeout(timer);
     shake?.cancel();
-    work.classList.remove('launched');
+    work.classList.remove('launched','crashed');
+    racer.remove();
+    racer.classList.remove('parked');
+    racer.removeAttribute('style');
     canvas.remove();glass?.remove();
+  }
+  function park() {
+    canvas.remove();
+    work.classList.replace('launched','crashed');
+    racer.removeAttribute('style');
+    racer.classList.add('parked');
   }
   for(const event of ['wheel','pointerdown','keydown']) {
     window.addEventListener(event,()=>{follow=false;},{passive:true});
   }
-  document.addEventListener('keydown',e=>{if(e.key==='Escape') stop();});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden) stop();});
-  work.addEventListener('click',e=>{if(e.target.closest('.project')) stop();});
   // Layout coordinates ignore the transient hover tilt and scroll reveal.
   function position(el) {
     let x=0,y=0;
@@ -2408,6 +2563,7 @@ function projectDrive() {
     return {x,y,w:el.offsetWidth,h:el.offsetHeight};
   }
   return button=>{
+    if(racer.isConnected) return stop();
     stop();
     work.classList.add('launched');
     const dot=position(button),track=position($('#circuit')),target=position(map);
@@ -2429,6 +2585,8 @@ function projectDrive() {
     const paint=bitmap(sprite);
     paint.translate(160,75);
     formulaCar(paint,'#ff5722','#fff3cf');
+    racer.replaceChildren(sprite);
+    work.append(racer);
     const {x,y,w,h}=track;
     // Hook left from the heading, take a hairpin around the racing cover,
     // then either sprint across the gutter or drift down the stacked cards.
@@ -2452,7 +2610,7 @@ function projectDrive() {
     }
     const scrollStart=window.scrollY;
     const scrollDistance=Math.max(0,work.getBoundingClientRect().top+my+Math.min(innerHeight*.33,target.h*.6+36)-innerHeight);
-    follow=!still && scrollDistance>0;
+    follow=!still;
     if(still && scrollDistance>0) map.scrollIntoView({behavior:'instant',block:'center'});
     const debris=Array.from({length:54},(_,i)=>({
       angle:i*tau/54,range:size*(.45+Math.random()*1.42),life:.36+Math.random()*.56
@@ -2460,11 +2618,14 @@ function projectDrive() {
     const duration=stacked?2.45:2.05;
     const start=performance.now();
     function run(now) {
-      if(document.documentElement.clientWidth!==width || $('dialog[open]')) return stop();
-      const time=still ? duration+1.1 : Math.max(0,(now-start)/1000);
+      if(document.documentElement.clientWidth!==width) {
+        if(!glass.isConnected) map.after(glass);
+        glass.style.clipPath='';
+        return park();
+      }
+      const time=$('.still') ? duration+6 : Math.max(0,(now-start)/1000);
       const progress=clamp((time-.42)/duration),impact=time-.42-duration;
-      if(impact>=2.45) return stop();
-      if(follow && progress<1) {
+      if(follow && scrollDistance>0 && progress<1) {
         const p=clamp(time/(.42+duration*.88));
         window.scrollTo({top:scrollStart+scrollDistance*p*p*(3-2*p),behavior:'instant'});
       }
@@ -2472,7 +2633,7 @@ function projectDrive() {
       const car=point(distance),ahead=point(distance+4);
       const angle=Math.atan2(ahead.y-car.y,ahead.x-car.x);
       const u=clamp(impact/.55),bounce=1-(1-u)**3;
-      const retreat=size*.64*bounce;
+      const retreat=size*.24*bounce;
       const cx=car.x-Math.cos(angle)*retreat,cy=car.y-Math.sin(angle)*retreat;
       ctx.clearRect(-inset,0,width,height);
       if(impact>=0) {
@@ -2484,7 +2645,7 @@ function projectDrive() {
             {translate:'-2px -1px'},{translate:'0 0'}
           ],{duration:335});
         }
-        const spread=Math.min(clamp(impact/.24)**.48,clamp((2.45-impact)/.57));
+        const spread=clamp(impact/.24)**.48;
         glass.style.clipPath=`circle(${spread*85}% at 50% ${149/338*100}%)`;
         renderImpact(ctx,debris,mx,my,impact,size);
       }
@@ -2508,25 +2669,23 @@ function projectDrive() {
         }
         ctx.restore();
       }
-      const unfold=clamp(time/.38),fold=clamp((impact-1.36)/.34);
-      const growth=(1-(1-unfold)**3)*(1-fold);
-      if(growth>0) {
-        ctx.save();
-        ctx.translate(cx,cy);
-        ctx.rotate(angle+(1-unfold)*Math.PI+1.35*bounce+.36*Math.sin(u*Math.PI));
-        ctx.scale(size*growth/300,size*growth/300);
-        ctx.shadowColor='#09132599';ctx.shadowBlur=7;ctx.shadowOffsetY=4;
-        ctx.drawImage(sprite,-160,-75);
-        ctx.restore();
-      }
-      const returning=clamp((impact-1.7)/.75);
-      if(unfold<1 || fold>0) {
-        const p=returning*returning*(3-2*returning);
-        const radius=5+9*Math.sin(Math.PI*(unfold<1?unfold:fold));
-        disc(ctx,cx+(sx-cx)*p,cy+(sy-cy)*p-Math.sin(p*Math.PI)*80,radius,'#ff5722');
-      }
-      if(still) timer=setTimeout(stop,2400);
-      else frame=requestAnimationFrame(run);
+      const unfold=clamp(time/.38),roll=clamp((impact-.48)/4.2);
+      if(roll===1) return park();
+      // Coast along the incoming tangent before steering into the empty
+      // margin above Experience. The camera stays at the impact site.
+      const p=1-(1-roll)**2,q=1-p,side=stacked?-1:1;
+      const endX=work.clientWidth*(stacked ? .16 : .89),endY=work.offsetHeight+19;
+      const ax=cx+Math.cos(angle)*size,ay=cy+Math.sin(angle)*size;
+      const bx=endX-side*55,by=endY-7;
+      const curve=(a,b,c,d)=>q**3*a+3*q*q*p*b+3*q*p*p*c+p**3*d;
+      const tangent=(a,b,c,d)=>q*q*(b-a)+2*p*q*(c-b)+p*p*(d-c);
+      const heading=Math.atan2(tangent(cy,ay,by,endY),tangent(cx,ax,bx,endX));
+      racer.style.left=`${curve(cx,ax,bx,endX)}px`;
+      racer.style.top=`${curve(cy,ay,by,endY)}px`;
+      racer.style.rotate=`${heading+(1-unfold)*Math.PI+.32*Math.sin(u*Math.PI)}rad`;
+      racer.style.scale=1-(1-unfold)**3;
+      if(unfold<1) disc(ctx,cx,cy,5+9*Math.sin(Math.PI*unfold),'#ff5722');
+      frame=requestAnimationFrame(run);
     }
     run(start);
   };
@@ -3046,6 +3205,196 @@ function languageFlip(button) {
 
 // The periods share one short-lived drawing surface. Mount it in the current
 // dialog when necessary so the trail appears above the browser's modal layer.
+function skillPinball(chord,colors) {
+  const skills=$('#skills'),tags=all('li',skills);
+  const board=document.createElement('div'),controls=document.createElement('div');
+  board.className='pinball';
+  board.innerHTML=`<canvas aria-hidden="true"></canvas><div class="paddles">
+    <button aria-label="Left flipper" aria-keyshortcuts="ArrowLeft"></button>
+    <button aria-label="Right flipper" aria-keyshortcuts="ArrowRight"></button></div>`;
+  controls.className='pin-controls';
+  controls.innerHTML='<output></output><button>Replay</button><button>Close</button>';
+  const canvas=$('canvas',board),ctx=canvas.getContext('2d'),score=$('output',controls);
+  const [replay,close]=all('button',controls);
+  const keys=['ArrowLeft','ArrowRight'],radius=7;
+  const bats=[1,-1].map(dir=>({dir,lift:0,rising:false}));
+  let frame,button,targets,w,h,ball,points,last,start,playing;
+  function reset() {
+    if(!board.isConnected) return;
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    document.removeEventListener('keydown',press);
+    board.replaceWith(skills);
+    controls.remove();
+    button.classList.remove('in-play');
+    button.setAttribute('aria-expanded','false');
+    playing=false;
+  }
+  function flip(i) {
+    if(!playing) return;
+    bats[i].rising=true;
+  }
+  function press(e) {
+    if($('dialog[open]')) return;
+    if(e.key==='Escape') return reset();
+    const i=keys.indexOf(e.key);
+    if(i<0 || e.repeat || !playing) return;
+    e.preventDefault();
+    flip(i);
+  }
+  all('button',board).forEach((el,i)=>{
+    el.onpointerdown=()=>flip(i);
+    el.onclick=e=>{if(!e.detail) flip(i);};
+  });
+  close.onclick=reset;
+  replay.onclick=launch;
+  function measure() {
+    const box=canvas.getBoundingClientRect(),scale=Math.min(devicePixelRatio,2);
+    w=box.width;h=box.height;
+    canvas.width=w*scale;canvas.height=h*scale;
+    ctx.setTransform(scale,0,0,scale,0,0);
+    ctx.lineCap='round';
+    targets=tags.map(el=>{
+      const r=el.getBoundingClientRect();
+      return {el,x:r.left-box.left+12,y:r.top-box.top+r.height/2,ink:colors[el.dataset.kind],hit:0};
+    });
+  }
+  const observer=new ResizeObserver(()=>{
+    if(!board.isConnected) return;
+    measure();
+    if(!playing) { ball.x=w/2;ball.y=h-radius;draw(performance.now()); }
+  });
+  function gravity() { return Math.min(1150,h*2.4); }
+  function launch() {
+    cancelAnimationFrame(frame);
+    chord.bumper();
+    measure();
+    points=0;
+    for(const bat of bats) { bat.lift=0;bat.rising=false; }
+    score.value='← → or tap flippers';
+    start=last=performance.now();
+    playing=true;
+    const first=targets[0];
+    ball={x:first.x+24,y:radius,vx:-95,vy:80};
+    frame=requestAnimationFrame(tick);
+  }
+  // Rendering and collision detection share the same rigid paddle endpoints.
+  function geometry({dir,lift}) {
+    const edge=dir===1?9:w-9,x=edge+dir*w*.22,y=h-39;
+    const reach=Math.min(22,(w*.28-25)*.38);
+    const dx=w*.28-25,length=Math.hypot(dx,reach);
+    const angle=Math.atan2(reach,dx)*(1-2.3*lift);
+    return {edge,x,y,tx:x+dir*length*Math.cos(angle),ty:y+length*Math.sin(angle),angle,dir};
+  }
+  // Resolve a sphere against a rounded segment in the contact point's frame.
+  // Only closing velocity along the normal is reflected; glancing hits slide.
+  function contact(x,y,tx,ty,thickness,omega,restitution) {
+    const dx=tx-x,dy=ty-y;
+    const u=Math.max(0,Math.min(1,((ball.x-x)*dx+(ball.y-y)*dy)/(dx*dx+dy*dy)));
+    const rx=ball.x-x-u*dx,ry=ball.y-y-u*dy;
+    const d=Math.hypot(rx,ry),gap=radius+thickness;
+    if(d>=gap || !d) return;
+    const nx=rx/d,ny=ry/d;
+    ball.x+=nx*(gap-d);ball.y+=ny*(gap-d);
+    const normal=(ball.vx+omega*u*dy)*nx+(ball.vy-omega*u*dx)*ny;
+    if(normal>=0) return;
+    const impulse=-(1+restitution)*normal;
+    ball.vx+=impulse*nx;ball.vy+=impulse*ny;
+  }
+  function step(dt,now) {
+    const b=ball;
+    b.vy+=gravity()*dt;
+    b.x+=b.vx*dt;b.y+=b.vy*dt;
+    if(b.x<radius || b.x>w-radius) {
+      b.x=Math.max(radius,Math.min(w-radius,b.x));
+      b.vx*=-.92;
+    }
+    if(b.y<radius) { b.y=radius;b.vy=Math.abs(b.vy)*.68; }
+    targets.forEach(({x,y,el,ink,hit},i)=>{
+      const dx=b.x-x,dy=b.y-y,d=Math.hypot(dx,dy);
+      if(d>=15 || !d) return;
+      const nx=dx/d,ny=dy/d,speed=b.vx*nx+b.vy*ny;
+      if(speed>=0) return;
+      b.x=x+nx*15;b.y=y+ny*15;
+      const kick=Math.hypot(speed*.84,155);
+      b.vx+=(kick-speed)*nx;b.vy+=(kick-speed)*ny;
+      if(now-hit<115) return;
+      targets[i].hit=now;
+      points+=100;
+      score.value=`${points} pts · ← →`;
+      chord.bumper(3+i%9);
+      el.animate([{scale:1},{scale:1.07,boxShadow:`0 0 19px ${ink}99`,background:ink+'55'},{scale:1}],{duration:360});
+    });
+    for(const bat of bats) {
+      const before=geometry(bat).angle;
+      bat.lift=Math.min(1,Math.max(0,bat.lift+dt*(bat.rising?12:-5)));
+      if(bat.lift===1) bat.rising=false;
+      const {edge,x,y,tx,ty,angle,dir}=geometry(bat);
+      const omega=dir*(angle-before)/dt;
+      contact(edge,h-58,x,y-4,1,0,.15);
+      contact(x,y,tx,ty,5,omega,.48);
+    }
+    if(b.y>=h-radius) {
+      playing=false;
+      b.y=h-radius;
+      score.value=`${points} pts`;
+    }
+  }
+  function draw(now) {
+    ctx.clearRect(0,0,w,h);
+    const ink=getComputedStyle(board).color;
+    for(const bat of bats) {
+      const {edge,x,y,tx,ty}=geometry(bat);
+      path(ctx,[[edge,h-58],[x,y-4]],ink,2);
+      path(ctx,[[x,y],[tx,ty]],'#ff612a',10);
+      disc(ctx,x,y,3,ink);
+    }
+    for(const target of targets) {
+      const t=(now-target.hit)/300;
+      if(t>=1) continue;
+      ctx.globalAlpha=1-t;
+      ctx.strokeStyle=target.ink;ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(target.x,target.y,8+20*t,0,tau);ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+    if(now-start<650) return;
+    disc(ctx,ball.x,ball.y,radius+1,ink);
+    disc(ctx,ball.x,ball.y,radius,'#ff612a');
+    disc(ctx,ball.x-2,ball.y-2,2,'#ffe4bf');
+  }
+  function tick(now) {
+    if($('.still')) return reset();
+    let dt=Math.min(.05,(now-last)/1000);
+    last=now;
+    if(now-start>650) while(dt>0 && playing) {
+      const slice=Math.min(dt,1/360);
+      step(slice,now);dt-=slice;
+    }
+    draw(now);
+    if(playing) frame=requestAnimationFrame(tick);
+  }
+  return trigger=>{
+    if(board.isConnected) return reset();
+    button=trigger;
+    const origin=button.getBoundingClientRect();
+    button.classList.add('in-play');
+    button.setAttribute('aria-expanded','true');
+    skills.before(board,controls);
+    board.prepend(skills);
+    document.addEventListener('keydown',press);
+    observer.observe(board);
+    launch();
+    const box=canvas.getBoundingClientRect();
+    const dx=origin.left+origin.width*.63-box.left-ball.x,dy=origin.top+origin.height*.77-box.top-ball.y;
+    const marble=document.createElement('div');
+    marble.style.cssText=`position:absolute;left:${ball.x-7}px;top:0;width:14px;height:14px;border-radius:50%;background:var(--orange);pointer-events:none`;
+    board.append(marble);
+    marble.animate([{translate:`${dx}px ${dy}px`},{translate:`${dx*.44}px ${dy*.6-80}px`},{translate:'0 0'}],
+      {duration:650,easing:'ease-in'}).onfinish=()=>marble.remove();
+    controls.scrollIntoView({block:'nearest',behavior:'smooth'});
+  };
+}
+
 function punctuation(chord) {
   const colors={Languages:'#e66833',ML:'#009c94',Data:'#478ddc',LLMs:'#a071d8',Tooling:'#c8981d'};
   for(const [kind,ink] of Object.entries(colors)) {
@@ -3059,14 +3408,14 @@ function punctuation(chord) {
       tag.title=kind;
     }
   }
-  const drive=projectDrive(), climb=ascent();
+  const drive=projectDrive(), climb=ascent(),pinball=skillPinball(chord,colors);
   const actions=[
     ['.logo','Launch a miniature solar system','orbit'],
     ['#name','Make a loop · Drag ← reverb / delay → · ↕ pitch · Shift-click for all 12 notes','chord'],
     ['#work','Race from IBM SHUmachers to Sheffield Collisions','projects'],
     ['#experience','Climb the experience timeline','timeline'],
-    ['#about','Connect the skills','skills'],
-    ['#credentials','Draw a constellation','stars'],
+    ['#about','Play skill pinball · Tap the flippers or use ← →','skills'],
+    ['#credentials','Explore the galaxy','galaxy'],
     ['#contact','Launch a paper plane','plane'],
     ['#race-title','Wave the chequered flag','flag'],
     ['#map-title','Collide two comets','impact'],
@@ -3081,6 +3430,7 @@ function punctuation(chord) {
   const ctx=stage.getContext('2d');
   let frame, timer;
   function clear() {
+    $('#contact .folding')?.classList.remove('folding');
     cancelAnimationFrame(frame);
     clearTimeout(timer);
     stage.remove();
@@ -3099,11 +3449,16 @@ function punctuation(chord) {
       $('span',host).replaceWith(button);
     }
     const playNotes=selector==='#name'?chord.bind(button):()=>chord.burst(button);
+    if(effect==='galaxy') {
+      credentialGalaxy(host,button);
+      continue;
+    }
     button.onclick=e=>{
       clear();
       if(effect==='chord') return playNotes(e);
       if(effect==='projects') return drive(button);
       if(effect==='timeline') return climb(button);
+      if(effect==='skills' && !$('.still')) return pinball(button);
       play(button,effect);
     };
   }
@@ -3137,7 +3492,8 @@ function punctuation(chord) {
       });
     }
     const start=performance.now();
-    const duration=effect==='orbit'?3200:2200;
+    if(effect==='plane') button.classList.add('folding');
+    const duration=effect==='plane'?4300:effect==='orbit'?3200:2200;
     function draw(now) {
       const t=still ? .68 : Math.max(0,Math.min(1,(now-start)/duration));
       if(!button.getClientRects().length || t>=1) return clear();
@@ -3145,6 +3501,17 @@ function punctuation(chord) {
       ctx.save();
       ctx.lineCap='round';ctx.lineJoin='round';
       ctx.globalAlpha=Math.min(1,(1-t)*5);
+      if(effect==='storm') {
+        const article=button.parentElement,range=document.createRange();
+        range.selectNodeContents($('small',article));
+        const date=range.getBoundingClientRect();
+        range.selectNodeContents($('h3',article));
+        const left=Math.max(date.right,range.getBoundingClientRect().right)+6;
+        const right=article.getBoundingClientRect().right;
+        const size=Math.max(.1,Math.min(.59,(right-left)/126));
+        ctx.translate(left+Math.min(70,(right-left)/2),date.top+date.height/2);
+        ctx.scale(size,size);
+      }
       dotScene(ctx,effect,t,x,y,w,h,destinations,still);
       ctx.restore();
       if(still) timer=setTimeout(clear,1400);
@@ -3166,7 +3533,7 @@ function dotScene(ctx,effect,t,x,y,w,h,destinations,still) {
   function star(a,b,size,color) {
     polygon(ctx,[[a-size,b],[a-2,b-2],[a,b-size],[a+2,b-2],[a+size,b],[a+2,b+2],[a,b+size],[a-2,b+2]],color);
   }
-  if(t<.3) ring(x,y,4+110*t,orange,3-9*t);
+  if(t<.3 && effect!=='plane' && effect!=='storm') ring(x,y,4+110*t,orange,3-9*t);
   if(destinations.length) {
     destinations.forEach((target,i)=>{
       const {el,x:tx,y:ty,text,ink}=target;
@@ -3208,29 +3575,58 @@ function dotScene(ctx,effect,t,x,y,w,h,destinations,still) {
       disc(ctx,27*i*Math.cos(angle),11*i*Math.sin(angle),3+i,[orange,blue,gold,orange,'#8496bb'][i]);
       ctx.restore();
     }
-  } else if(effect==='stars' || effect==='heart') {
-    const heart=effect==='heart';
-    const points=heart ? Array.from({length:91},(_,i)=>{
+  } else if(effect==='heart') {
+    const points=Array.from({length:91},(_,i)=>{
       const a=i*tau/90;
       return [16*Math.sin(a)**3,-13*Math.cos(a)+5*Math.cos(2*a)+2*Math.cos(3*a)+Math.cos(4*a)];
-    }) : [[-3,-7],[-12,-7],[-16,-2],[-15,5],[-11,8],[-4,7],[-4,1],[-9,1],[2,8],[2,-7],[11,-7],[15,-3],[13,1],[2,1]];
+    });
     const visible=points.slice(0,1+Math.floor(clamp(t*1.65)*points.length))
       .map(([a,b])=>[cx+a*r/17,cy+b*r/22]);
     path(ctx,visible,'#13273999',6);
-    path(ctx,visible,heart?'#ffc991':orange,3);
-    if(!heart) visible.forEach(([a,b],i)=>star(a,b,7+3*Math.sin(i+t*15),i%2?blue:gold));
-    else for(let i=1;i<=3;i++) {
+    path(ctx,visible,'#ffc991',3);
+    for(let i=1;i<=3;i++) {
       const f=1-i*.21;
       path(ctx,visible.map(([a,b])=>[cx+(a-cx)*f,cy+(b-cy)*f]),[orange,gold,'#bd7c51'][i-1],4);
     }
     disc(ctx,...visible.at(-1),6,orange);
   } else if(effect==='plane') {
     const route=u=>[x+(w-x+50)*u-r*.65*Math.sin(u*tau*2),y-105*Math.sin(u*Math.PI)+56*Math.sin(u*tau*2)];
-    const [a,b]=route(t),[c,d]=route(t+.001);
+    const flight=clamp((t-.49)/.51);
+    const [a,b]=route(flight),[c,d]=route(flight+.001);
+    const heading=Math.atan2(d-b,c-a);
+    if(!flight) {
+      const ease=v=>(1-Math.cos(Math.PI*clamp(v)))/2;
+      const grow=ease(t/.09),crease=ease((t-.245)/.1),wings=ease((t-.345)/.145);
+      ctx.translate(x,y);
+      ctx.rotate(heading*wings);
+      if(grow<1) {
+        const half=5+15*grow;
+        ctx.beginPath();
+        ctx.roundRect(-1.25*half,-half,2.5*half,2*half,6*(1-grow));
+        ctx.fillStyle=orange;ctx.fill();
+        return;
+      }
+      // Each corner pivots around its diagonal. Projecting the half-turn
+      // onto the sheet exposes the reverse face after the edge passes upright.
+      for(const side of [-1,1]) {
+        const v=ease((t-(side<0?.09:.165))/.08);
+        const tip=[25+3*wings,0],tail=[-25+3*wings,side*(20-6*wings-7*Math.sin(wings*Math.PI))];
+        const spine=[-25+13*wings,0];
+        const hinge=[5+23*wings,side*20*(1-crease*.6)*(1-wings)];
+        const corner=[25-20*v+23*wings,side*20*(1-v)];
+        polygon(ctx,[spine,tail,hinge,tip],side<0?'#ff9854':orange);
+        polygon(ctx,[hinge,tip,corner],v<.5?orange:side<0?'#ffc17e':'#df481e');
+        path(ctx,[hinge,tip],'#b83b1877',.8);
+        if(crease) polygon(ctx,[tail,hinge,[spine[0],side*crease*4*(1-wings)]],
+          `rgba(164,49,10,${crease*(1-wings)*.42})`);
+      }
+      path(ctx,[[-25+13*wings,0],[25+3*wings,0]],'#b83b18',1);
+      return;
+    }
     ctx.setLineDash([6,7]);
-    path(ctx,Array.from({length:100},(_,i)=>route(t*i/99)),gold,2);
-    ctx.translate(a,b);ctx.rotate(Math.atan2(d-b,c-a));
-    polygon(ctx,[[-22,-14],[28,0],[-22,14],[-12,0]],'#fff4d2');
+    path(ctx,Array.from({length:100},(_,i)=>route(flight*i/99)),gold,2);
+    ctx.translate(a,b);ctx.rotate(heading);
+    polygon(ctx,[[-22,-14],[28,0],[-22,14],[-12,0]],'#ff9854');
     polygon(ctx,[[-12,0],[28,0],[-22,14]],orange);
   } else if(effect==='flag') {
     const size=r/9;
@@ -3243,10 +3639,10 @@ function dotScene(ctx,effect,t,x,y,w,h,destinations,still) {
     path(ctx,[[cx-r,cy+r*.5],[cx+r,cy+r*.5]],orange,4);
     disc(ctx,cx+r*(2*t-1),cy+r*.5,9,orange);
   } else if(effect==='storm') {
-    const a=x+65,b=Math.max(45,y-55);
+    const a=0,b=0;
     for(let i=0;i<3;i++) disc(ctx,a+(i-1)*31,b+(i%2?-14:0),25+i*2,'#54758e');
     for(let i=0;i<24;i++) {
-      const dx=a-45+i*4,dy=b+24+(t*240+i*17)%65;
+      const dx=a-45+i*4,dy=b+24+(t*240+i*17)%43;
       path(ctx,[[dx,dy],[dx-4,dy+10]],blue,2);
     }
     if(t>.22) polygon(ctx,[[a,b],[a+19,b],[a+3,b+27],[a+17,b+27],[a-19,b+72],[a-7,b+35],[a-21,b+35]],gold);
@@ -3378,7 +3774,9 @@ function secrets() {
     flight.showModal();
     found(2);
   }
-  $('.observatory').onclick=launch;
+  $('.observatory').onclick=()=>{
+    if(!$('#credentials').classList.contains('universe')) launch();
+  };
   const sequence=['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'];
   let step=0;
   document.addEventListener('keydown',e=>{
