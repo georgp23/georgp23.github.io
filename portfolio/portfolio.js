@@ -666,7 +666,7 @@ function landscape() {
     if(typeof hit==='object') {
       const x=hit.u*box.width,y=hit.v*box.height;
       drum(sample(box.left+x,[box.top+y],box)[0],when,.55);
-      if(controls.motion.checked) signal(x,y);
+      if(controls.motion.checked && !scene.classList.contains('offscreen')) signal(x,y);
       return;
     }
     const mobile=innerWidth<=680;
@@ -679,7 +679,7 @@ function landscape() {
     }).sort((a,b)=>a.light-b.light);
     const {y,colour}=patches[{L:0,M:3,H:6}[hit]];
     drum(colour,when,.42);
-    if(controls.motion.checked) signal(x,y);
+    if(controls.motion.checked && !scene.classList.contains('offscreen')) signal(x,y);
   };
 }
 
@@ -2813,26 +2813,53 @@ function soundControls(toggle) {
   const header=$('header'),dock=toggle.cloneNode(true);
   dock.hidden=true;
   $('.theme',header).before(dock);
+  // Move the live player and picker together. Empty slots preserve the
+  // waveform's origin and prevent the observer from moving its own target.
+  const player=$('.song'),picker=$('.song-picker');
+  const slots=[player,picker].map(control=>{
+    const slot=document.createElement('span');
+    slot.className=`${control.className}-slot`;
+    slot.setAttribute('aria-hidden','true');
+    return {control,slot};
+  });
+  function dockPlayer(docked,focused) {
+    for(const {control,slot} of slots) {
+      if(control.hidden) continue;
+      if(docked) control.before(slot);
+      const anchor=docked?dock:slot;
+      const parent=anchor.parentNode;
+      // Moving a focused subtree with moveBefore makes Chrome scroll it
+      // back into view. Restore focus explicitly without scrolling instead.
+      if(parent.moveBefore && !control.contains(focused)) parent.moveBefore(control,anchor);
+      else parent.insertBefore(control,anchor);
+      if(!docked) slot.remove();
+    }
+    if(focused===(docked?toggle:dock)) (docked?dock:toggle).focus({preventScroll:true});
+    else if(player===focused || picker.contains(focused)) focused.focus({preventScroll:true});
+  }
   let observer;
   function observe() {
     observer?.disconnect();
     observer=new IntersectionObserver(([entry])=>{
       const docked=!entry.isIntersecting && entry.boundingClientRect.top<header.offsetHeight;
-      const focused=document.activeElement===(docked?toggle:dock);
+      if(dock.hidden!==docked) return;
+      const focused=document.activeElement;
       dock.hidden=!docked;
       toggle.style.visibility=docked?'hidden':'';
-      if(focused) (docked?dock:toggle).focus({preventScroll:true});
+      dockPlayer(docked,focused);
     },{rootMargin:`-${header.offsetHeight}px 0px 0px 0px`});
     observer.observe(toggle);
   }
   new ResizeObserver(observe).observe(header);
-  for(const button of [toggle,dock]) {
-    // A volume adjustment shouldn't interrupt a guided camera move.
+  // Header playback controls shouldn't interrupt a guided camera move.
+  for(const button of [toggle,dock,player,picker]) {
     for(const event of ['pointerdown','touchstart','keydown']) {
       button.addEventListener(event,e=>{
         if(event!=='keydown' || e.key===' ' || e.key==='Enter') e.stopPropagation();
       },{passive:true});
     }
+  }
+  for(const button of [toggle,dock]) {
     button.onclick=()=>{
       muted=!muted;
       if(!muted) {
@@ -2867,7 +2894,8 @@ function piano(title) {
   ripple.setAttribute('aria-hidden','true');
   // Latches and short attacks have independent lifetimes, even on the same key.
   const voices=new Map(),accents=new Map();
-  let updateDotHint,updateDotContrast,stopSong,maker;
+  let updateDotHint,updateDotContrast,stopSong,maker,restoreDot;
+  let playerVisible=true;
   let frame,bend=0,drag,ignoreHoverUntil=0;
   const shapes=new Map([
     ['0,4,7',' major'],['0,3,7',' minor'],['0,2,7','sus2'],['0,5,7','sus4'],
@@ -2890,6 +2918,7 @@ function piano(title) {
     return classes.map(n=>pitch[n]).join(' · ');
   }
   function describe() {
+    if(!playerVisible) return;
     if(!voices.size && !accents.size) return;
     const cents=Math.round(bend-100*Math.round(bend/100));
     const chord=harmony(),tuning=cents?`${cents>0?'+':'−'}${Math.abs(cents)}¢`:'';
@@ -3007,6 +3036,7 @@ function piano(title) {
     pen.clearRect(0,0,width,180);
   }
   function plot() {
+    if(!playerVisible && !ripple.isConnected) return;
     const width=waveLayout?.width ?? innerWidth,still=document.documentElement.classList.contains('still'),now=performance.now();
     if(!still && (chart.isConnected || ripple.isConnected)) frame=requestAnimationFrame(plot);
     if(chart.isConnected) prepare(chart,ctx);
@@ -3053,6 +3083,7 @@ function piano(title) {
   }
   function sync() {
     cancelAnimationFrame(frame);
+    if(!playerVisible && (stopSong || maker?.playing)) return;
     updateDotHint?.();
     updateDotContrast?.();
     const dialog=$('dialog[open]');
@@ -3186,8 +3217,16 @@ function piano(title) {
   document.addEventListener('visibilitychange',()=>{if(document.hidden) silence();});
   window.addEventListener('pagehide',silence);
   new IntersectionObserver(([entry])=>{
-    if(!entry.isIntersecting && !ripple.closest('dialog')) silence();
+    // Release manually held notes on scroll, but keep scheduled music running.
+    if(!entry.isIntersecting && !stopSong && !maker?.playing && !ripple.closest('dialog')) silence();
   }).observe(title);
+  new IntersectionObserver(([entry])=>{
+    playerVisible=entry.isIntersecting;
+    if(playerVisible && (stopSong || maker?.playing)) {
+      restoreDot?.();
+      sync();
+    }
+  }).observe(hero);
   new ResizeObserver(()=>{if(caption.isConnected) sync();}).observe(hero);
   for(const dialog of all('dialog')) {
     dialog.addEventListener('beforetoggle',silence);
@@ -3245,6 +3284,7 @@ function piano(title) {
       picker.onkeydown=e=>{
         if(records.hidden) return;
         if(e.key==='Escape') {
+          e.stopPropagation();
           showRecords(false);
           choose.focus({preventScroll:true});
         } else if(e.key==='ArrowUp' || e.key==='ArrowDown') {
@@ -3256,7 +3296,7 @@ function piano(title) {
       function dismiss(e) {
         if(!records.hidden && !picker.contains(e.target)) showRecords(false);
       }
-      document.addEventListener('pointerdown',dismiss);
+      document.addEventListener('pointerdown',dismiss,true);
       document.addEventListener('focusin',dismiss);
     }
     const seasonal=()=>selection==='season';
@@ -3284,7 +3324,8 @@ function piano(title) {
       }
       $('span',button).textContent=name;
       button.setAttribute('aria-pressed',String(!!stopSong));
-      button.setAttribute('aria-label',`${stopSong?'Stop':'Play'} ${name}${score.artist?' by '+score.artist:''}`);
+      button.title=`${stopSong?'Stop':'Play'} ${name}${score.artist?' by '+score.artist:''}`;
+      button.setAttribute('aria-label',button.title);
     }
     function readNote(name) {
       const index=notes.indexOf(name);
@@ -3760,8 +3801,10 @@ function piano(title) {
       if(record) maker?.tune(spaceAmount,bend);
       if(record) place(...offset(spaceAmount,bend));
     }
+    restoreDot=()=>{ if(!$('.still')) place(...offset(spaceAmount,bend)); };
     function moveDot(horizontal,cents,target=[horizontal,cents]) {
       adjust(horizontal,cents,false);
+      if(!playerVisible && (stopSong || maker.playing)) return;
       if(!target) {
         if(!animation && !$('.still')) place(...offset(spaceAmount,bend));
         return;
