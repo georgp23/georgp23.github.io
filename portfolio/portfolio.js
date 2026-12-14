@@ -3077,6 +3077,12 @@ function ascent() {
   for(const event of ['wheel','pointerdown','keydown']) {
     window.addEventListener(event,interrupt,{passive:true});
   }
+  // iOS Safari commits programmatic scrolls asynchronously, so reading the
+  // camera position back can trail the frame that requested it. Keep the
+  // drift check for pointer devices, where a scrollbar drag is otherwise
+  // invisible to us; on touch screens a real scroll already interrupts
+  // through pointerdown.
+  const touchOnly=matchMedia('(hover: none) and (pointer: coarse)');
   return button=>{
     stop();
     travelling=true;
@@ -3167,8 +3173,8 @@ function ascent() {
     }
     function draw(now) {
       const t=still?finish+5:Math.max(0,(now-start)/1000);
-      if(width!==document.documentElement.clientWidth ||
-         Math.abs(scrollY-expectedScroll)>2 || $('dialog[open]')) return stop();
+      const drifted=!touchOnly.matches && Math.abs(scrollY-expectedScroll)>2;
+      if(width!==document.documentElement.clientWidth || drifted || $('dialog[open]')) return stop();
       ctx.clearRect(left,0,w,h);
       if(t<launch) {
         descend(t);
