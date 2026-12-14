@@ -376,28 +376,32 @@ function landscapeSampler(scene) {
   const size=13,half=size>>1;
   const tile=document.createElement('canvas');
   tile.width=tile.height=size;
-  const pen=bitmap(tile),sky=$('.sky',scene);
-  function layer(canvas,x,y) {
+  const strip=document.createElement('canvas');
+  strip.width=size;
+  strip.height=7*size;
+  const pen=bitmap(tile),batch=bitmap(strip),sky=$('.sky',scene);
+  function capture(canvas) {
     const rect=canvas.getBoundingClientRect();
-    if(!rect.width || !rect.height) return;
+    if(!rect.width || !rect.height) return ()=>{};
     const sx=canvas.width/rect.width,sy=canvas.height/rect.height;
-    pen.save();
     const style=getComputedStyle(canvas);
-    pen.filter=style.filter;
-    pen.globalAlpha*=Number(style.opacity);
-    pen.globalCompositeOperation=style.mixBlendMode==='screen'?'screen':'source-over';
-    pen.drawImage(canvas,(x-rect.left-half)*sx,(y-rect.top-half)*sy,size*sx,size*sy,0,0,size,size);
-    pen.restore();
+    const filter=style.filter,opacity=Number(style.opacity),screen=style.mixBlendMode==='screen';
+    return (x,y)=>{
+      pen.save();
+      pen.filter=filter;
+      pen.globalAlpha*=opacity;
+      pen.globalCompositeOperation=screen?'screen':'source-over';
+      pen.drawImage(canvas,(x-rect.left-half)*sx,(y-rect.top-half)*sy,size*sx,size*sy,0,0,size,size);
+      pen.restore();
+    };
   }
   function fill(colour) {
     pen.fillStyle=colour;
     pen.fillRect(0,0,size,size);
   }
-  return (x,y)=>{
-    const box=scene.getBoundingClientRect();
+  function patch(x,y,box,{paper,opacity,stars,lights,terrain,forest,shade}) {
     const u=(x-box.left)/box.width,v=(y-box.top)/box.height;
-    fill(getComputedStyle(document.documentElement).getPropertyValue('--paper').trim());
-    const opacity=Number(getComputedStyle(sky).opacity);
+    fill(paper);
     if(opacity) {
       // Match the night sky's gradient, twilight glow and responsive mask.
       const fade=document.body.classList.contains('immersed')?1:innerWidth<=680?v/.26:(u-.26)/.39;
@@ -411,21 +415,41 @@ function landscapeSampler(scene) {
       pen.globalAlpha*=Math.max(0,1-Math.hypot((u-.66)/.66,(v-.73)/.73)/(.53*Math.SQRT2));
       fill('#864473');
       pen.restore();
-      layer($('#stars'),x,y);
-      layer($('#lights'),x,y);
+      stars(x,y);
+      lights(x,y);
       pen.globalAlpha=1;
     }
-    layer($('#terrain'),x,y);
-    layer($('#forest'),x,y);
-    pen.globalAlpha=Number(getComputedStyle(scene,'::after').opacity)*Math.max(0,(u-.31)/.69);
+    terrain(x,y);
+    forest(x,y);
+    pen.globalAlpha=shade*Math.max(0,(u-.31)/.69);
     fill('#415672');
-    pen.globalAlpha=1;
-    const pixels=pen.getImageData(0,0,size,size).data;
-    let r=0,g=0,b=0;
-    for(let i=0;i<pixels.length;i+=4) {
-      r+=pixels[i];g+=pixels[i+1];b+=pixels[i+2];
-    }
-    return [r,g,b].map(channel=>channel/(255*size*size));
+  }
+  // All seven candidate drum colours share one layout snapshot and pixel
+  // readback. Take a fresh snapshot per hit so moving artwork still matters.
+  return (x,ys,box)=>{
+    const opacity=Number(getComputedStyle(sky).opacity);
+    const layers={
+      paper:getComputedStyle(document.documentElement).getPropertyValue('--paper').trim(),
+      opacity,stars:opacity && capture($('#stars')),lights:opacity && capture($('#lights')),
+      terrain:capture($('#terrain')),forest:capture($('#forest')),
+      shade:Number(getComputedStyle(scene,'::after').opacity)
+    };
+    // Render at the same origin for every patch: translating the gradient
+    // changes the night sky's pixel dithering and therefore the drum timbre.
+    ys.forEach((y,j)=>{
+      pen.globalAlpha=1;
+      patch(x,y,box,layers);
+      if(ys.length>1) batch.drawImage(tile,0,j*size);
+    });
+    const pixels=(ys.length>1?batch:pen).getImageData(0,0,size,size*ys.length).data;
+    const stride=size*size*4;
+    return ys.map((_,j)=>{
+      let r=0,g=0,b=0;
+      for(let i=j*stride;i<(j+1)*stride;i+=4) {
+        r+=pixels[i];g+=pixels[i+1];b+=pixels[i+2];
+      }
+      return [r,g,b].map(channel=>channel/(255*size*size));
+    });
   };
 }
 
@@ -588,9 +612,9 @@ function landscape() {
   const sample=landscapeSampler(scene),drum=landscapeDrums();
   scene.addEventListener('click', e => {
     if (e.target.closest('button')) return;
-    drum(sample(e.clientX,e.clientY));
-    if(!controls.motion.checked) return;
     const box=scene.getBoundingClientRect();
+    drum(sample(e.clientX,[e.clientY],box)[0]);
+    if(!controls.motion.checked) return;
     signal(e.clientX-box.left,e.clientY-box.top);
   });
   cableRide(immerse);
@@ -639,15 +663,15 @@ function landscape() {
     if(!box.width || !box.height) return;
     if(typeof hit==='object') {
       const x=hit.u*box.width,y=hit.v*box.height;
-      drum(sample(box.left+x,box.top+y),when,.55);
+      drum(sample(box.left+x,[box.top+y],box)[0],when,.55);
       if(controls.motion.checked) signal(x,y);
       return;
     }
     const mobile=innerWidth<=680;
     const x=box.width*((mobile ? .12 : .48)+(index*.618%1)*(mobile ? .76 : .46));
-    const patches=[.19,.39,.54,.62,.71,.79,.87].map(v=>{
-      const y=v*box.height;
-      const colour=sample(box.left+x,box.top+y);
+    const heights=[.19,.39,.54,.62,.71,.79,.87].map(v=>v*box.height);
+    const patches=sample(box.left+x,heights.map(y=>box.top+y),box).map((colour,i)=>{
+      const y=heights[i];
       const [r,g,b]=colour;
       return {y,colour,light:.213*r+.715*g+.072*b};
     }).sort((a,b)=>a.light-b.light);
@@ -1713,8 +1737,9 @@ function piano(title) {
   function describe() {
     if(!voices.size && !accents.size) return;
     const cents=Math.round(bend-100*Math.round(bend/100));
-    name.data=harmony();
-    fine.textContent=cents?`${cents>0?'+':'−'}${Math.abs(cents)}¢`:'';
+    const chord=harmony(),tuning=cents?`${cents>0?'+':'−'}${Math.abs(cents)}¢`:'';
+    if(name.data!==chord) name.data=chord;
+    if(fine.textContent!==tuning) fine.textContent=tuning;
   }
   let audio,muted=false,previous;
   const inks=['#ff612a','#ffb343','#42baca'];
@@ -1749,6 +1774,7 @@ function piano(title) {
     voice.elapsed=elapsed;
     return {cycles:tau*3.43/(343/hz),offset:voice.phase};
   }
+  let waveInk,waveLeft,waveSpan,taper;
   function combinedWave(width,now,still) {
     const mobile=width<=680;
     const origin=mobile ? width*.06 : toggle.offsetLeft+toggle.offsetWidth+5;
@@ -1779,25 +1805,32 @@ function piano(title) {
     }
     const scale=amplitude/Math.max(1,weight);
     ctx.globalAlpha=voices.size?1:Math.min(1,weight*3);
-    const ink=ctx.createLinearGradient(left,0,left+span,0);
-    ink.addColorStop(0,'#ff612a');
-    ink.addColorStop(.35,'#ff823e');
-    ink.addColorStop(.57,'#ffbd65');
-    ink.addColorStop(.83,'#36b6c0');
-    ink.addColorStop(1,'#36b6c000');
+    if(left!==waveLeft || span!==waveSpan) {
+      waveLeft=left;
+      waveSpan=span;
+      waveInk=ctx.createLinearGradient(left,0,left+span,0);
+      waveInk.addColorStop(0,'#ff612a');
+      waveInk.addColorStop(.35,'#ff823e');
+      waveInk.addColorStop(.57,'#ffbd65');
+      waveInk.addColorStop(.83,'#36b6c0');
+      waveInk.addColorStop(1,'#36b6c000');
+    }
     // Add signed displacements before drawing: peaks reinforce and opposite
     // phases cancel. The shared taper lets the line grow out of the icon.
     const samples=Math.max(200,Math.ceil(span/2));
+    if(taper?.length!==samples+1) {
+      taper=new Float64Array(samples+1);
+      for(let j=0;j<=samples;j++) taper[j]=Math.sin(Math.PI*(j/samples))**.65;
+    }
     ctx.beginPath();
     ctx.moveTo(tail,90);
     for(let j=0;j<=samples;j++) {
       const u=j/samples;
       let sum=0;
       for(const tone of tones) sum+=tone.gain*Math.sin(tone.cycles*u-tone.offset);
-      const taper=Math.sin(Math.PI*u)**.65;
-      ctx.lineTo(left+span*u,90+scale*taper*sum);
+      ctx.lineTo(left+span*u,90+scale*taper[j]*sum);
     }
-    ctx.strokeStyle=ink;
+    ctx.strokeStyle=waveInk;
     ctx.lineWidth=mobile?1.8:2.4;
     ctx.stroke();
   }
@@ -1810,7 +1843,7 @@ function piano(title) {
     pen.clearRect(0,0,width,180);
   }
   function plot() {
-    const width=innerWidth,still=!!$('.still'),now=performance.now();
+    const width=innerWidth,still=document.documentElement.classList.contains('still'),now=performance.now();
     if(!still && (chart.isConnected || ripple.isConnected)) frame=requestAnimationFrame(plot);
     if(chart.isConnected) prepare(chart,ctx);
     if(caption.isConnected) combinedWave(width,now,still);
@@ -2024,6 +2057,7 @@ function piano(title) {
     const button=$('.song',hero),season=$('#settings').elements.season;
     if(!AudioEngine || typeof seasonalSongs==='undefined') return;
     const picker=$('.song-picker',hero),choose=$('button',picker),records=$('#records',picker);
+    const arm=$('.stylus g',button),arrangements=new WeakMap();
     let selection='season';
     function addRecord(value,title,detail,colour) {
       const record=document.createElement('button');
@@ -2103,7 +2137,10 @@ function piano(title) {
       const tones=(score.chords?.[chord] ?? chord).split('+').map(readNote);
       const [bass,keys]=score.patterns?.[pattern] ?? ['0',''];
       const lead=melody.trim().split(/\s+/);
-      const steps=lead.map((token,i)=>{
+      const steps=[];
+      lead.forEach((token,i)=>{
+        // Omit empty subdivisions in the merged instrumental score.
+        if(score.tieLead && i && token==='-' && drums[i]==='.') return;
         const parts={};
         for(const [part,code] of [['bass',bass[i]],['keys',keys[i]]]) {
           if(!code || code==='-') continue;
@@ -2112,13 +2149,10 @@ function piano(title) {
         if(!score.patterns && !i) parts.keys=tones.slice(1);
         if(token!=='-') parts.lead=token==='.'?[]:token.split('+').map(readNote);
         const offset=i%2 && lead.length%2===0 ? (score.swing ?? 0) : 0;
-        return {at:(i+offset)/lead.length,parts,hit:drums[i],slot:i};
+        steps.push({at:(i+offset)/lead.length,parts,hit:drums[i],slot:i});
       });
       const [from,to]=Array.isArray(shift)?shift:[shift,shift];
-      // The merged score has short cells with silent accompaniment. Keep
-      // attacks and drum hits active until the next event, even on slow frames.
-      const events=score.tieLead?steps.filter(s=>!s.slot || s.parts.lead || /[LMH]/.test(s.hit)):steps;
-      return {steps:events,space:effect/100,from:from*100,to:to*100};
+      return {steps,space:effect/100,from:from*100,to:to*100};
     }
     function playParts(parts,when,step,energy) {
       const accent=step===0 ? 1.09 : step%2 ? .86 : 1;
@@ -2138,6 +2172,9 @@ function piano(title) {
       if(!score) return;
       muted=false;
       enable();
+      if(score.bars && !arrangements.has(score)) {
+        arrangements.set(score,score.bars.map(row=>arrange(score,row)));
+      }
       const start=audio.currentTime+.035,originalSpace=spaceAmount,originalBend=bend;
       let clock,barIndex=-1,stepIndex=-1,hits=0;
       stopSong=()=>{
@@ -2145,7 +2182,7 @@ function piano(title) {
         stopSong=null;
         movement=null;
         space.tempo();
-        button.style.removeProperty('--remaining');
+        arm.style.removeProperty('--remaining');
         moveDot(originalSpace,originalBend);
         label();
       };
@@ -2192,12 +2229,12 @@ function piano(title) {
             next=0;
           }
           if(section===suite.length) return silence();
-          button.style.setProperty('--remaining',1-elapsed/length);
+          arm.style.setProperty('--remaining',1-elapsed/length);
           clock=requestAnimationFrame(perform);
         }
         return perform();
       }
-      const bars=score.bars.map(row=>arrange(score,row));
+      const bars=arrangements.get(score);
       space.tempo(score.bpm);
       const duration=60*score.beats/score.bpm;
       // Read the audio clock rather than accumulating timer drift. Cue attacks
@@ -2215,11 +2252,11 @@ function piano(title) {
         const {at,parts,hit,slot}=bar.steps[step];
         const when=Math.max(audio.currentTime,start+(index+at)*duration);
         const attack=index!==barIndex || step!==stepIndex;
+        const held=score.tieLead && !parts.lead;
         // Lift the previous keys before moving the shared pitch control.
-        if(attack) {
+        if(attack && !held) {
           for(const [i,voice] of voices) {
-            const tied=score.tieLead && voice.part==='lead' && !parts.lead;
-            if(!tied && (index!==barIndex || voice.part in parts)) release(i,voices,when);
+            if(index!==barIndex || voice.part in parts) release(i,voices,when);
           }
         }
         const pitch=bar.to+(bar.from-bar.to)*Math.max(0,1-progress*duration/glideSeconds)**2;
@@ -2227,14 +2264,18 @@ function piano(title) {
         if(index!==barIndex) moveDot(effect,pitch,[bar.space,bar.to]);
         else if(Math.abs(spaceAmount-effect)>.0001 || bend!==Math.round(pitch)) moveDot(effect,pitch,null);
         if(attack) {
-          const energy=score.dynamics?.[Math.floor(index/4)] ?? 1;
-          playParts(parts,when,slot,energy);
-          sync();
+          // A tied cell can still carry percussion but the existing voices
+          // and their running waveform need no new attack or redraw.
+          if(!held) {
+            const energy=score.dynamics?.[Math.floor(index/4)] ?? 1;
+            playParts(parts,when,slot,energy);
+          }
           if(hit && 'LMH'.includes(hit)) playLandscapeHit(hit,hits++,when);
+          if(!held) sync();
           barIndex=index;
           stepIndex=step;
         }
-        button.style.setProperty('--remaining',1-time/bars.length);
+        arm.style.setProperty('--remaining',1-time/bars.length);
         clock=requestAnimationFrame(tick);
       }
       tick();
