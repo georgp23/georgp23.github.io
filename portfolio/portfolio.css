@@ -305,7 +305,7 @@ h1 :is(span,.dot) { margin-left: .015em; }
 @keyframes note { 20% { opacity: 1; } to { translate: 8px -2.3rem; opacity: 0; } }
 .scene { position: absolute; bottom: 2rem; right: var(--edge); display: flex; gap: .6rem; }
 .scene-toggle { padding: .65rem 1rem; gap: .65rem; border: 1px solid #ffffff80; border-radius: 30px; background: #1223338c; color: white; font-size: .74rem; transition: background .2s; }
-.scene-toggle:hover, .scene-toggle[aria-expanded=true] { background: var(--ink); }
+.scene-toggle:is(:hover, :focus-visible, [aria-expanded=true]) { background: #122333; }
 #settings { position: absolute; bottom: calc(100% + .8rem); right: 0; background: var(--paper); width: min(300px,88vw); padding: 1.2rem; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 15px 60px #121e2b30; max-height: calc(100dvh - var(--header) - 85px); overflow: auto; }
 #settings :is(div,label) { display: flex; justify-content: space-between; align-items: center; min-height: 39px; }
 #settings label, #settings button { font-size: .87rem; }
