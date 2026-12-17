@@ -12,6 +12,7 @@
 const laCatedral = [
   {
     title: 'I. Preludio (Saudade)', bpm: 832, cells: 1568, space: -0.29,
+    guitar:cathedralConcert.preludio, relativeTone:true,
     dynamics: [
       0.786, 0.748, 0.749, 0.75, 0.79, 0.753, 0.756, 0.758, 0.799, 0.764, 0.767, 0.77, 0.812, 0.778, 0.782, 0.786,
       0.827, 0.793, 0.797, 0.801, 0.843, 0.808, 0.811, 0.814, 0.855, 0.82, 0.822, 0.824, 0.863, 0.827, 0.827, 0.828,
@@ -120,6 +121,7 @@ const laCatedral = [
   },
   {
     title: 'II. Andante Religioso', bpm: 864, cells: 1552, space: -0.38,
+    guitar:cathedralConcert.andante, relativeTone:true,
     dynamics: [
       0.739, 0.705, 0.71, 0.715, 0.758, 0.725, 0.73, 0.734, 0.777, 0.743, 0.747, 0.751, 0.793, 0.758, 0.761, 0.763,
       0.803, 0.766, 0.767, 0.768, 0.806, 0.768, 0.769, 0.771, 0.811, 0.775, 0.777, 0.781, 0.822, 0.788, 0.792, 0.796,
@@ -185,6 +187,7 @@ const laCatedral = [
   },
   {
     title: 'III. Allegro Solemne', bpm: 480, cells: 1440, space: -0.16,
+    guitar:cathedralConcert.allegro, relativeTone:true,
     dynamics: [
       0.828, 0.831, 0.828, 0.848, 0.86, 0.864, 0.888, 0.902, 0.905, 0.925, 0.932, 0.927, 0.937, 0.934, 0.919, 0.919,
       0.908, 0.885, 0.88, 0.864, 0.839, 0.834, 0.82, 0.799, 0.799, 0.792, 0.779, 0.791, 0.814, 0.831, 0.848, 0.849,

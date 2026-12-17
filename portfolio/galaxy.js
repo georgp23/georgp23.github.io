@@ -26,7 +26,40 @@ function credentialGalaxy(section,dot) {
   const [home,exit,prev,next,out,into]=all('button',viewer);
   const label=$('strong',viewer),meter=$('output',viewer);
   let render,views,layout,frame=0,last=0,index=0,visible=false;
-  let camera,goal,pan={x:0,y:0},pointer,clock=0,started=0;
+  const backgrounds=['Original','Perseus','Andromeda','Whirlpool','Sculptor','Fireworks','Milky Way',
+    'Milky Way · Tilt','Milky Way · Model','Milky Way · Model tilt'];
+  const preview=new URLSearchParams(location.search).has('galaxyDev');
+  let variant=9,picker;
+  if(preview) {
+    picker=document.createElement('select');
+    picker.className='galaxy-dev';
+    picker.setAttribute('aria-label','Dev: galaxy background');
+    backgrounds.forEach((name,i)=>picker.add(new Option(`${i} · ${name}`,i)));
+    try { picker.value=sessionStorage.getItem('galaxy-dev')??String(variant); } catch {}
+    if(picker.selectedIndex>=0) variant=picker.selectedIndex;
+    else picker.selectedIndex=variant;
+    picker.onchange=()=>{
+      variant=picker.selectedIndex;
+      try { sessionStorage.setItem('galaxy-dev',variant); } catch {}
+      // All editions share the same coordinates and navigation stars.
+      render.replace(galaxyCatalogue(variant).points);
+      started=performance.now()-3400;
+      request();
+    };
+    function shortcut(e) {
+      if(!active() || (!viewer.open && !visible) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat) return;
+      const step=e.key==='['?-1:e.key===']'?1:0;
+      if(!step && !/^[0-9]$/.test(e.key)) return;
+      e.preventDefault();
+      picker.selectedIndex=step?(variant+step+backgrounds.length)%backgrounds.length:Number(e.key);
+      picker.onchange();
+    }
+    picker.onkeydown=e=>{e.stopPropagation();shortcut(e);};
+    document.addEventListener('keydown',e=>{
+      if(!e.target.matches('input,textarea,select,[contenteditable]')) shortcut(e);
+    });
+  }
+  let camera,goal,pointer,clock=0,started=0;
   const detail=$('.sky-award',viewer);
   const awards=all('.awards a',section);
   const markers=awards.map((award,i)=>{
@@ -45,39 +78,60 @@ function credentialGalaxy(section,dot) {
     name.textContent=issuer.split(' · ')[0].replace('The Alan Turing Institute','Turing');
     marker.append(name);
     $('.sky-labels',viewer).append(marker);
-    const pin=document.createElement('span');
+    const pin=document.createElement('button');
     pin.className='sky-pin';
-    pin.setAttribute('aria-hidden','true');
+    pin.hidden=true;
+    pin.title=title;
+    pin.setAttribute('aria-label',`Observe ${title}`);
+    pin.onclick=()=>observe(i+1);
     section.append(pin);
-    for(const event of ['pointerenter','focus','pointerleave','blur']) award.addEventListener(event,request);
+    for(const event of ['pointerenter','focus','pointerleave','blur']) {
+      award.addEventListener(event,request);
+      pin.addEventListener(event,request);
+    }
     return {marker,pin,issuer,title,award};
   });
   function projectAwards(reveal) {
-    const {cx,cy,w,h,size}=layout;
-    const selected=viewer.open?null:$('.awards a:hover',section) || $('.awards a:focus-visible',section);
+    const {cx,cy,w,h,size,pivotX,pivotY,offset}=layout;
+    const selected=viewer.open?null:$('.sky-pin:hover,.awards a:hover',section) || $('.sky-pin:focus-visible,.awards a:focus-visible',section);
+    function track(x,y) {
+      const dx=x-pivotX,dy=y-pivotY,distance=Math.hypot(dx,dy);
+      // Avoid spinning the barrel when crossing the pivot itself.
+      if(distance<offset*2) return;
+      // Keep the objective outside the tripod's downward arc. A small
+      // dead band below the mount prevents repeated full swings at centre.
+      if(dy>0 && Math.abs(dx)<distance*.1 && !selected) return;
+      const angle=Math.atan2(dy,dx)+Math.asin(offset/distance);
+      const stop=Math.PI/6;
+      targetBearing=dx<0
+        ? Math.max(-Math.PI-stop,angle>0?angle-tau:angle)
+        : Math.min(stop,angle);
+      // Reduce foreshortening near the stops so the rim clears the legs.
+      const clearance=Math.max(0,Math.sin(targetBearing))*2;
+      targetYaw=Math.min(Math.PI/3-.62*clearance,Math.atan2(size*.235,Math.hypot(dx,dy*.45)));
+    }
+    targetGlow=selected?1:0;
+    if(!selected && pointer && !viewer.open) track(dome[0],dome[1]);
     markers.forEach(({marker,pin,award},i)=>{
       const obj=views[i+1],el=viewer.open?marker:pin;
-      const x=cx+(obj.x-camera.x)*size*camera.zoom+pan.x*19.2;
-      const y=cy+(obj.y-camera.y)*size*camera.zoom+pan.y*19.2;
-      const lit=award===selected;
+      const x=cx+(obj.x-camera.x)*size*camera.zoom;
+      const y=cy+(obj.y-camera.y)*size*camera.zoom;
+      const lit=award===selected || pin===selected;
       pin.classList.toggle('lit',lit);
-      if(lit) {
-        const {pivotX,pivotY,offset}=layout;
-        const dx=x-pivotX,dy=y-pivotY;
-        // The optical axis runs just above the telescope's pivot.
-        const bearing=Math.atan2(dy,dx)+Math.asin(Math.min(1,offset/Math.hypot(dx,dy)));
-        telescope.style.setProperty('--bearing',`${bearing.toFixed(4)}rad`);
-        // Perspective into the disc: shorter projected spans show more
-        // of the eyecup. Allow for elevation when the scope is above the map.
-        targetYaw=Math.min(Math.PI/3,Math.atan2(size*.235,Math.hypot(dx,dy*.45)));
-      }
+      if(lit) track(x,y);
       const hide=(!lit && reveal<.92) || x<18 || x>w-18 || y<20 || y>h-20 ||
         (viewer.open && (y<82 || y>h-(w<760?140:85) || (!detail.hidden && i+1===index)));
       el.hidden=hide;
       if(!hide) el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
     });
   }
-  const wake=new Float32Array(24),touches=new Map();
+  const dome=new Float32Array(4),touches=new Map();
+  const drag=new Float32Array(2);
+  function resetDome() {
+    pointer=null;
+    dome[3]=0;
+    drag.fill(0);
+  }
   const active=()=>section.classList.contains('universe');
   let scrolling=0;
   function stopScroll() {
@@ -128,6 +182,7 @@ function credentialGalaxy(section,dot) {
     }
     const matrix=telescope.getScreenCTM();
     const pivot=new DOMPoint(142,139).matrixTransform(matrix);
+    dome[2]=parseFloat(getComputedStyle(dot,'::after').width)*1.1;
     layout={w,h,cx,cy,size,density,pivotX:pivot.x-bounds.left,
       pivotY:pivot.y-bounds.top-section.clientTop,offset:5.5*matrix.a};
     request();
@@ -162,24 +217,39 @@ function credentialGalaxy(section,dot) {
       }
     }
     const ease=still?1:1-Math.exp(-dt*5);
-    const {w,h}=layout;
-    const parallax=pointer && !still && !viewer.open;
-    pan.x+=((parallax ? .5-pointer.x/w : 0)-pan.x)*ease;
-    pan.y+=((parallax ? .5-pointer.y/h : 0)-pan.y)*ease;
+    if(still || viewer.open) resetDome();
+    if(pointer || dome[3]) {
+      const relax=Math.exp(-dt*6.5);
+      drag[0]*=relax;drag[1]*=relax;
+      if(pointer) {
+        const box=canvas.getBoundingClientRect();
+        let x=pointer.x-box.left,y=pointer.y-box.top;
+        // Friction pulls a little fabric along, then releases it under tension.
+        if(dome[3] && Math.hypot(x-dome[0],y-dome[1])<4*dome[2]) {
+          // Let the contact point trail the hand, bounded even on fast swipes.
+          const dx=x-dome[0],dy=y-dome[1];
+          const lag=Math.min(Math.exp(-dt*15),dome[2]*.65/Math.max(1,Math.hypot(dx,dy)));
+          x-=dx*lag;y-=dy*lag;
+          drag[0]+=(x-dome[0])*.57;
+          drag[1]+=(y-dome[1])*.57;
+          const limit=Math.max(1,Math.hypot(...drag)/(dome[2]*.62));
+          drag[0]/=limit;drag[1]/=limit;
+        }
+        dome[0]=x;dome[1]=y;
+      }
+      dome[3]+=((pointer?1:0)-dome[3])*(1-Math.exp(-dt*21));
+      if(!pointer && dome[3]<.001) dome[3]=0;
+    }
     // Interpolate the visible span, so the point under a zoom gesture
     // stays anchored even while the camera is still catching up.
     for(const key of ['x','y']) camera[key]+=(goal[key]-camera[key])*ease;
     camera.zoom=1/((1-ease)/camera.zoom+ease/goal.zoom);
-    for(let i=0;i<wake.length;i+=4) {
-      wake[i+2]*=still?0:Math.exp(-dt*4.2);
-      wake[i+3]*=still?0:Math.exp(-dt*4.2);
-    }
     // A sparse scattering first, then an exponential rush of individual stars.
     const t=Math.min(1,Math.max(0,(now-started-400)/2900));
     const reveal=still || viewer.open ? 1 : Math.expm1(t*5)/Math.expm1(5);
-    render(layout,camera,pan,wake,clock,reveal);
+    render(layout,camera,dome,drag,clock,reveal);
     projectAwards(reveal);
-    if(!viewer.open) restBarrel(false,still?1:1-Math.exp(-dt*9));
+    if(!viewer.open) restBarrel(false,still?1:1-Math.exp(-dt*5.5),still?Infinity:dt*2.25);
     if(viewer.open) {
       const text=`${camera.zoom.toFixed(1)}×`;
       if(meter.value!==text) meter.value=text;
@@ -187,18 +257,8 @@ function credentialGalaxy(section,dot) {
     if(!still) request();
   }
   function sweep(e) {
-    if(!active() || viewer.open || $('.still')) return;
-    const box=canvas.getBoundingClientRect();
-    const x=e.clientX-box.left,y=e.clientY-box.top;
-    if(pointer && !touches.size) {
-      const dx=x-pointer.x,dy=y-pointer.y,d=Math.hypot(dx,dy);
-      if(d>0) {
-        const speed=Math.min(64,d*1.8)/d;
-        wake.copyWithin(4,0,20);
-        wake.set([x,y,dx*speed,dy*speed]);
-      }
-    }
-    pointer={x,y};
+    if(!active() || viewer.open || $('.still') || e.pointerType==='touch') return;
+    pointer={x:e.clientX,y:e.clientY};
   }
   section.addEventListener('pointermove',sweep);
   section.addEventListener('pointerleave',()=>pointer=null);
@@ -292,36 +352,65 @@ function credentialGalaxy(section,dot) {
   };
   canvas.onlostpointercapture=e=>{touches.delete(e.pointerId);pointer=tap=null;};
   canvas.onwebglcontextrestored=()=>{
-    render=galaxyRenderer(canvas,galaxyCatalogue().points);
+    render=galaxyRenderer(canvas,galaxyCatalogue(variant).points);
     request();
   };
   // Freeze the section while its live star field moves to the top layer.
   // WebGL's drawing buffer may have been discarded since the previous frame.
   function freezeSky() {
     backdrop.width=canvas.width;backdrop.height=canvas.height;
-    render(layout,camera,pan,wake,clock,1);
+    resetDome();
+    render(layout,camera,dome,drag,clock,1);
     backdrop.getContext('2d').drawImage(canvas,0,0);
     section.append(backdrop);
   }
   const turnMs=856;
   let travel=[],leaving=false,drawPivot,turningIn;
-  const turning=document.createElement('canvas'),barrel=$('.barrel[fill]',telescope);
+  const turning=document.createElement('canvas');
   turning.setAttribute('aria-hidden','true');
   turning.className='scope-model';
   turning.width=700;turning.height=456;
   const drawBarrel=pivotBarrel();
   const defaultYaw=.21*Math.PI/2;
-  let bearing,restYaw=defaultYaw,targetYaw=defaultYaw;
-  function restBarrel(force=false,ease=0) {
-    // The SVG still supplies the tracking angle and its eased transition.
-    const rotation=new DOMMatrix(getComputedStyle(barrel).transform);
-    const angle=Math.atan2(rotation.b,rotation.a);
+  const defaultBearing=-34*Math.PI/180;
+  let bearing=defaultBearing,targetBearing=bearing,restYaw=defaultYaw,targetYaw=defaultYaw;
+  let lensGlow=0,targetGlow=0;
+  function restBarrel(force=false,ease=0,maxStep=Infinity) {
+    // Stay on one continuous arc, including when crossing the left horizon.
+    const step=Math.max(-maxStep,Math.min(maxStep,(targetBearing-bearing)*ease));
     const yaw=restYaw+(targetYaw-restYaw)*ease;
-    if(force || angle!==bearing || Math.abs(yaw-restYaw)>.0001) {
+    const glow=lensGlow+(targetGlow-lensGlow)*ease;
+    if(force || glow>.002 || Math.abs(step)>.0001 || Math.abs(yaw-restYaw)>.0001 || Math.abs(glow-lensGlow)>.001) {
+      bearing+=step;
       restYaw=yaw;
-      drawBarrel(angle,0);
+      lensGlow=glow;
+      drawBarrel(bearing,0);
     }
-    bearing=angle;
+  }
+  scope.append(turning);
+  drawBarrel(bearing,0);
+  let returning=0;
+  // Park the same model in normal view, then stop rendering.
+  function returnToMap() {
+    const start=performance.now(),angle=bearing,yaw=restYaw,glow=lensGlow;
+    const turn=defaultBearing-angle;
+    const duration=460+Math.abs(turn)*370;
+    scope.classList.add('settling');
+    function settle(now) {
+      const t=$('.still')?1:Math.max(0,Math.min(1,(now-start)/duration));
+      const u=t*t*(3-2*t);
+      bearing=angle+turn*u;
+      restYaw=yaw+(defaultYaw-yaw)*u;
+      lensGlow=glow*(1-u);
+      drawBarrel(bearing,0);
+      if(t<1) {
+        returning=requestAnimationFrame(settle);
+      } else {
+        returning=0;
+        scope.classList.remove('settling');
+      }
+    }
+    settle(start);
   }
 
   // Project successive circular sections of the tube onto the plane of the
@@ -338,11 +427,15 @@ function credentialGalaxy(section,dot) {
       const depth=Math.sin(yaw),side=Math.cos(yaw);
       const perspective=depth/154;
       const scaleAt=x=>1/(1+x*depth*perspective);
+      // Rotate about the side bearing on the tripod, not the tube's axis.
+      // During the push into the eyepiece the camera centres on the glass.
+      const wall=17,hingeScale=1/(1-wall*side*perspective);
+      const hingeX=wall*depth*hingeScale,hingeY=5.5*hingeScale;
       ctx.setTransform(2,0,0,2,0,0);
       ctx.clearRect(0,0,350,228);
       ctx.translate(142,139);
       ctx.rotate(angle*(1-ease(t))-.13*Math.sin(Math.PI*t));
-      ctx.translate(0,-5.5);
+      ctx.translate(-hingeX*(1-swing),-hingeY+(hingeY-5.5)*swing);
       // Project the near half of a circular cross-section. Both ends of
       // each collar follow this curve, including the narrow painted bands.
       function arc(x,r,back) {
@@ -380,6 +473,24 @@ function credentialGalaxy(section,dot) {
         return shell;
       }
       const shell=metal(18);
+      if(lensGlow>.002 && t<.5) {
+        // Cast light forward from the objective, behind the opaque rim.
+        const pulse=.5-.5*Math.cos(clock*tau/3.4);
+        const s=scaleAt(74),front=74*side*s;
+        ctx.save();
+        ctx.translate(front,0);
+        ctx.globalAlpha=lensGlow*(1-2*t)*(.52+.48*pulse);
+        // Keep the source inside the lens and let the light fan outward.
+        ctx.scale((68+14*pulse)*side*s,(64+12*pulse)*s);
+        const beam=ctx.createRadialGradient(0,0,0,.54,0,.61);
+        beam.addColorStop(0,'#ffca76ed');
+        beam.addColorStop(.24,'#ff963ab0');
+        beam.addColorStop(.58,'#ff691b50');
+        beam.addColorStop(1,'#ff550000');
+        ctx.fillStyle=beam;
+        ctx.fillRect(0,-1,1.2,2);
+        ctx.restore();
+      }
       // Paint from the orange objective rim back towards the observer.
       tube(69,74,20,'#fa582a');
       tube(60,69,21,shell);
@@ -387,11 +498,16 @@ function credentialGalaxy(section,dot) {
       for(const x of [53,-6,-11]) tube(x,x+1.6,18.1,'#15212c',null);
       face(-20,15,'#26323e');
       face(-20,13.5,'#cbd3db');
-      if(side>.25) {
-        ctx.globalAlpha=Math.min(1,(side-.25)*4);
-        disc(ctx,0,5.5,10,'#111820');disc(ctx,0,5.5,8.5,'white');
-        disc(ctx,0,5.5,5,'#111820');disc(ctx,0,5.5,3.5,'white');
-        ctx.globalAlpha=1;
+      // The face narrows in perspective around the same bearing centre.
+      const visibleWidth=side-wall*perspective;
+      if(visibleWidth>0) {
+        const s=hingeScale;
+        ctx.save();
+        ctx.translate(hingeX,hingeY);
+        ctx.transform(visibleWidth*s*s,-5.5*depth*perspective*s*s,0,s,0,0);
+        disc(ctx,0,0,10,'#111820');disc(ctx,0,0,8.5,'white');
+        disc(ctx,0,0,5,'#111820');disc(ctx,0,0,3.5,'white');
+        ctx.restore();
       }
       tube(-53,-20,11,metal(13));
       tube(-47,-45,11,'#14202b',null);
@@ -482,8 +598,10 @@ function credentialGalaxy(section,dot) {
       viewer.close();
     } else throughLens(true);
   }
-  scope.addEventListener('click',()=>{
+  scope.addEventListener('click',()=>observe(0));
+  function observe(target) {
     if(!active()) return dot.click();
+    if(viewer.open) return;
     stopScroll();
     leaving=false;
     if(!$('.still')) freezeSky();
@@ -491,17 +609,18 @@ function credentialGalaxy(section,dot) {
     document.body.style.setProperty('--scope-gutter',`${gutter}px`);
     if(!viewer.isConnected) document.body.append(viewer);
     viewer.prepend(canvas);
+    if(picker) viewer.append(picker);
     viewer.showModal();
-    pointer=null;pan.x=pan.y=0;wake.fill(0);
+    resetDome();
     camera={...views[0]};
-    aim(0);
+    aim(target);
     measure();
     resize.observe(viewer);
     if(!$('.still')) {
       viewer.style.clipPath='circle(0px)';
       turningIn={angle:bearing,elapsed:0,last:performance.now()};
     }
-  });
+  }
   viewer.onclose=()=>{
     document.body.style.removeProperty('--scope-gutter');
     finishTravel();
@@ -510,8 +629,9 @@ function credentialGalaxy(section,dot) {
     resize.unobserve(viewer);
     touches.clear();
     canvas.style.removeProperty('cursor');
-    pointer=null;wake.fill(0);
+    resetDome();
     section.append(canvas);
+    if(picker) section.append(picker);
     camera={...views[0]};aim(0);
     measure();
   };
@@ -523,12 +643,20 @@ function credentialGalaxy(section,dot) {
     dot.setAttribute('aria-label',dot.title);
     if(open) {
       if(!render) {
-        const catalogue=galaxyCatalogue();
+        const catalogue=galaxyCatalogue(variant);
         views=catalogue.views;
         render=galaxyRenderer(canvas,catalogue.points);
       }
       section.append(canvas);
-      scope.append(turning);
+      if(picker) section.append(picker);
+      if(returning) {
+        cancelAnimationFrame(returning);
+        returning=0;
+        scope.classList.remove('settling');
+      }
+      targetBearing=bearing;
+      targetYaw=defaultYaw;
+      targetGlow=0;
       restBarrel(true);
       started=performance.now();
       if(!$('.still')) canvas.animate([{opacity:0},{opacity:1}],{duration:1400,easing:'ease-in'});
@@ -545,23 +673,23 @@ function credentialGalaxy(section,dot) {
     } else {
       stopScroll();
       cancelAnimationFrame(frame);
-      frame=0;pointer=null;wake.fill(0);
+      frame=0;resetDome();
       resize.disconnect();observer.disconnect();motion.disconnect();
       section.style.removeProperty('--award-top');
-      telescope.style.removeProperty('--bearing');
-      restYaw=targetYaw=defaultYaw;
-      turning.remove();
+      returnToMap();
+      picker?.remove();
       canvas.remove();
       caption.textContent='';
       scope.title=original.title;
       scope.setAttribute('aria-label',original.label);
     }
   };
+  if(preview) requestAnimationFrame(()=>{if(!active()) dot.click();});
 }
 
 // A seeded, three-dimensional point catalogue. Coordinates are in disc
 // diameters; every star retains its position and colour across magnifications.
-function galaxyCatalogue() {
+function galaxyCatalogue(variant=0) {
   const random=randomSource(72694),data=[];
   const normal=()=>Math.sqrt(-2*Math.log(random()))*Math.cos(tau*random());
   const ice=[.64,.78,1],blue=[.39,.57,.99],white=[1,.96,.87],gold=[1,.72,.46];
@@ -603,6 +731,27 @@ function galaxyCatalogue() {
     star(x,y,normal()*.01,color,level);
     if(gas) point(...project(x,y),color,19+random()*23,.075*level);
   }
+  const field={random,normal,noise,point,project,stream,star,spiral,white,gold,ice,rose,blue};
+  if(variant>=8) milkyWay(field,variant===9);
+  else if(variant) alternateGalaxy(variant,field);
+  else originalGalaxy(field);
+  // Each award is anchored to a real point in the disc, with a loose
+  // population of fainter neighbours that resolves as the telescope zooms.
+  const targets=[[-.07,-.26,6,white],[.27,-.105,9,ice],[-.24,.14,7,gold],[.082,.248,11,white]];
+  targets.forEach(([x,y,zoom,color],i)=>{
+    const [u,v]=project(x,y);
+    views.push({name:`Credential 0${i+1}`,x:u,y:v,zoom});
+    // Negative radius marks a fixed navigation star, immune to the dome.
+    point(u,v,0,color,-32,1.45);
+    for(let j=0;j<4800;j++) {
+      const r=.003+.045*Math.abs(normal()),a=tau*random();
+      stream(x+r*Math.cos(a),y+r*Math.sin(a),random()<.6?color:ice,variant>=8?.19:.46,j%9===0);
+    }
+  });
+  return {points:new Float32Array(data),views};
+}
+
+function originalGalaxy({random,normal,noise,point,project,stream,star,spiral,white,gold,ice,rose,blue}) {
   for(let i=0;i<147000;i++) {
     const r=.023+.52*random()**.86,arm=i%2;
     const spur=i%7<2 ? .9*Math.sin(9*r+arm*3) : 0;
@@ -630,20 +779,205 @@ function galaxyCatalogue() {
     for(let j=0;j<65;j++) stream(x+normal()*width,y+normal()*width,color,.75,j%8===0);
     point(...project(x,y),color,10+width*850,.58);
   }
-  // Each award is anchored to a real point in the disc, with a loose
-  // population of fainter neighbours that resolves as the telescope zooms.
-  const targets=[[-.07,-.26,6,white],[.27,-.105,9,ice],[-.24,.14,7,gold],[.082,.248,11,white]];
-  targets.forEach(([x,y,zoom,color],i)=>{
-    const [u,v]=project(x,y);
-    views.push({name:`Credential 0${i+1}`,x:u,y:v,zoom});
-    // Negative radius marks a fixed navigation star, immune to the wake.
-    point(u,v,0,color,-32,1.45);
-    for(let j=0;j<4800;j++) {
-      const r=.003+.045*Math.abs(normal()),a=tau*random();
-      stream(x+r*Math.cos(a),y+r*Math.sin(a),random()<.6?color:ice,.46,j%9===0);
+}
+
+// The young blue population follows spiral density waves. Dust collects
+// along their leading edges; the older, warmer disc fills the gaps.
+function alternateGalaxy(id,{random,normal,noise,point,project,star,white,gold,ice}) {
+  // Reproject the same stellar catalogue without changing its random sequence.
+  const tilted=id===7;
+  if(tilted) id=6;
+  const [arms,pitch,phase,radius,flatten,width,exposure,cold,hot]=[
+    [2,3.82,.42,.49,.99,.21,1.01,[.28,.56,1],[1,.62,.31]],
+    [2,5.15,1.6,.55,.65,.29,.81,[.45,.7,1],[1,.64,.36]],
+    [2,-4.18,1.94,.407,1.24,.22,1.06,[.25,.63,1],[1,.78,.53]],
+    [2,-4.35,.53,.463,1.04,.23,1.04,[.51,.49,1],[1,.51,.26]],
+    [4,2.77,1.7,.47,1.24,.16,1.18,[.31,.65,1],[1,.74,.42]],
+    [4,4.33,.44,.49,1.13,.21,1.32,[.43,.65,1],[1,.68,.39]]
+  ][id-1];
+  const offset=id*31,hydrogen=[1,.19,.31];
+  const height=randomSource(5082);
+  const stretch=tilted?1.09:1,squash=tilted?.59:1;
+  function emit(x,y,color,level,gas=false) {
+    if(tilted) {
+      const z=(height()+height()+height()-1.5)*(.012+.038*Math.exp(-90*(x*x+y*y)));
+      x*=stretch;y=y*squash+z;
+      level*=.84-.44*Math.exp(-((y-.043+.014*noise(28*x,9))**2)/.00032);
     }
-  });
-  return {points:new Float32Array(data),views};
+    star(x,y,0,color,level);
+    if(gas) point(...project(x,y),color,19+random()*17,.063*level);
+  }
+  function discPoint(r,a) {
+    const x=r*Math.cos(a),y=r*Math.sin(a);
+    const tide=id===3?-.025*(r/radius)**3:0;
+    return [x+tide+.009*noise(14*x,14*y+offset),y*flatten+.011*noise(15*y+offset,15*x)];
+  }
+  // Milky Way: external view, ~15.5 kpc disc radius, ~4.7 kpc half-bar,
+  // two major and two fainter arms with a logarithmic pitch near 13°.
+  const home=id===6,kpc=radius/15.5;
+  const bar=home?4.7*kpc:id===4?.096:.035;
+  for(let i=0;i<140000;i++) {
+    const u=random()**.81,r=bar+(radius-bar)*u,arm=i%arms;
+    const winding=pitch*Math.log(home?r/bar:(.085+r)/(.085+bar))+phase+tau*arm/arms;
+    const wander=.13*Math.sin(19*r+arm*3)+.05*Math.sin(38*r-arm);
+    const spur=random()<.24?.76*Math.sin(11*r+arm*2):0;
+    const scatter=normal()*(random()<.24?.51:width)+spur;
+    const [x,y]=discPoint(r,winding+wander+scatter);
+    const cloud=noise(15*x+offset,15*y)+.58*noise(44*x,44*y)+.34*noise(123*x,123*y);
+    const lane=scatter+.24+.12*noise(21*x,21*y);
+    const dust=(1-.89*Math.exp(-lane*lane*58))*Math.exp(-2.1*Math.max(0,cloud+.21));
+    const weight=home && arm%2?.55:1;
+    const light=exposure*(id===3?.12+.85*dust:dust)*Math.min(1,(1-u)*5)*Math.min(1,(r+.015)*6.5)*weight;
+    const color=random()<.18?white:random()<.54?cold:ice;
+    emit(x,y,color,light,i%9===0);
+    if(i%457===0 && u>.09) {
+      const w=.002+.01*random(),tint=random()<(id===5?.37:.23)?hydrogen:ice;
+      point(...project(x*stretch,y*squash),tint,17+w*1150,light*1.2);
+      for(let j=0;j<64;j++) emit(x+w*normal(),y+w*normal(),j%3?tint:white,light*.79,j%7===0);
+    }
+  }
+  for(let i=0;i<55000;i++) {
+    const r=Math.abs(normal())*(i%3?.23:.094),a=random()*tau;
+    const x=r*Math.cos(a),y=r*Math.sin(a)*flatten;
+    const dark=noise(x*29+offset,y*29)+.4*noise(91*x,91*y);
+    const level=(.44+.23*Math.min(1,r*8))*Math.exp(-r*3.2-1.3*Math.max(0,dark));
+    emit(x,y,random()<.5?hot:random()<.6?white:gold,level,i%8===0);
+  }
+  if(id===4 || home) for(let i=0;i<18000;i++) {
+    const x=(random()-.5)*bar*2.1,y=normal()*(home?.034:.022);
+    emit(x*Math.cos(phase)-y*Math.sin(phase),(x*Math.sin(phase)+y*Math.cos(phase))*flatten,
+      random()<.6?hot:white,.55,i%11===0);
+  }
+  if(home) {
+    // The local Orion spur lies between the main arms, with the Sun
+    // roughly 8.2 kpc from the Galactic Centre.
+    const sol=8.2*kpc,angle=phase+pitch*Math.log(sol/bar)+Math.PI/4;
+    for(let i=0;i<6200;i++) {
+      const t=normal()*.24,r=sol*Math.exp(t/pitch)+.008*normal();
+      emit(r*Math.cos(angle+t),flatten*r*Math.sin(angle+t),random()<.65?ice:white,.44,i%9===0);
+    }
+    point(...project(sol*Math.cos(angle)*stretch,flatten*sol*Math.sin(angle)*squash),white,25,1.38);
+  }
+  if(id===3) {
+    // Stripped stars bridge the gap to a small, warm companion.
+    const cx=-.194,cy=-.37;
+    for(let i=0;i<5800;i++) {
+      const t=random(),w=.01+.021*t;
+      emit(cx-.123*t+w*normal(),cy+.286*t*t+w*normal(),i%4?ice:white,.46,i%8===0);
+    }
+    for(let i=0;i<9500;i++) {
+      const r=.062*Math.abs(normal()),a=random()*tau;
+      emit(cx+r*Math.cos(a),cy+.94*r*Math.sin(a),random()<.67?gold:white,.48,i%8===0);
+    }
+    point(...project(cx,cy),gold,67,1.15);
+  }
+  point(0,0,0,hot,164,1.65);
+  point(0,0,0,white,38,1.6);
+}
+
+// External reconstruction in kiloparsecs, not a map of individual stars.
+// X points toward the Sun. The bar and disc scales are observational estimates;
+// arm continuations on the far side and the small-scale dust are illustrative.
+function milkyWay({random,normal,noise,project,point,star,white,ice,gold},tilted) {
+  // Wegg et al. (arXiv:1504.01401): half-length 5.0 ± 0.2 kpc, angle 28–33°.
+  const degree=Math.PI/180,scale=.031,bar=30*degree,cb=Math.cos(bar),sb=Math.sin(bar);
+  const blue=[.32,.56,1],amber=[1,.63,.35],pink=[1,.24,.34];
+  // Rotate the entire catalogue, retaining the disc thickness and outer warp.
+  const tilt=tilted?65*degree:.55,cos=Math.cos(tilt),sin=Math.sin(tilt);
+  function sky(x,y,z) {
+    // Undo the shared oblique projection before applying our own inclination.
+    return project(scale*x,scale*(y*cos+z*sin)/.64,z*scale);
+  }
+  function luminous(x,y,z,color,light,gas=false) {
+    const clouds=noise(x*.78,y*.78)+.52*noise(x*2.6,y*2.6)+.28*noise(x*7,y*7);
+    const extinction=Math.exp(-Math.max(0,clouds+.18)*1.85/(1+Math.exp(z*8)));
+    const level=light*extinction*(tilted?.94:1.23);
+    // star() applies the shared projection, so give it disc coordinates.
+    star(scale*x,scale*(y*cos+z*sin)/.64,z*scale,color,level);
+    if(gas) point(...sky(x,y,z),color,16+22*random(),.068*level);
+  }
+  // Jurić et al. (astro-ph/0510520), SDSS star-count scale lengths and
+  // heights. Sample the radial exponential with the area element r dr.
+  for(let i=0;i<87000;i++) {
+    const thick=random()<.13;
+    const r=-(thick?3.6:2.6)*Math.log(Math.max(1e-10,random()*random()));
+    const a=tau*random(),x=r*Math.cos(a),y=r*Math.sin(a);
+    const z=(thick?.9:.3)*Math.log(Math.max(1e-10,random()))*(random()<.5?-1:1);
+    luminous(x,y,z,random()<(thick?.76:.44)?gold:white,thick?.28:.46,i%10===0);
+  }
+  // A vertically thick inner bulge, tapering into a thin, ~5 kpc half-bar.
+  for(let i=0;i<32000;i++) {
+    const l=(random()-.5)*10,inner=Math.exp(-l*l/5);
+    const w=normal()*(.49+inner*.42);
+    const height=random()<(Math.abs(l)/5)**2?.045:.18;
+    const z=normal()*(height+.49*Math.exp(-((Math.abs(l)-1.25)**2)/1.9));
+    const taper=1-(l/5)**4;
+    luminous(l*cb-w*sb,l*sb+w*cb,z,random()<.65?amber:white,(.34+.27*inner)*taper,i%8===0);
+  }
+  // Central old stars and short inner gas lanes within the bar's ends.
+  for(let i=0;i<11500;i++) {
+    const r=Math.abs(normal())*.91,a=random()*tau;
+    luminous(r*Math.cos(a),r*Math.sin(a),normal()*.35,random()<.7?gold:white,.54,i%7===0);
+  }
+  for(let i=0;i<8800;i++) {
+    const a=random()*tau,r=3.4+.64*Math.cos(2*(a-bar))+.22*normal();
+    luminous(r*Math.cos(a),r*Math.sin(a),normal()*.13,i%3?gold:ice,.32,i%9===0);
+  }
+  // Reid et al. (arXiv:1910.03357), Table 2. Measured azimuth range,
+  // kink azimuth, radius, pitch on either side (degrees), width (kpc).
+  const norma=[5,54,18,4.46,-1,19.5,.14];
+  const scutum=[0,104,23,4.91,14.1,12.1,.23];
+  const sagittarius=[2,97,24,6.04,17.1,1,.27];
+  const local=[-8,34,9,8.26,11.4,11.4,.31];
+  const perseus=[-23,115,40,8.87,10.3,8.7,.35];
+  const outer=[-16,71,18,12.24,3,9.4,.65];
+  function radius(arm,beta) {
+    const [lo,hi,k,r,before,after]=arm;
+    const b=Math.min(hi,Math.max(lo,beta));
+    const pitch=Math.tan((b<k?before:after)*degree);
+    // Extend beyond the data with a representative 13° pitch.
+    return r*Math.exp(((k-b)*pitch+(b-beta)*Math.tan(13*degree))*degree);
+  }
+  // Join Norma to the Outer arm across the unobserved side in log radius.
+  const innerEnd=radius(norma,norma[0]),outerEnd=radius(outer,outer[1]);
+  function segment(arm,from,to,count,strength) {
+    for(let i=0;i<count;i++) {
+      const beta=from+(to-from)*random(),a=beta*degree;
+      let r=radius(arm,beta);
+      if(arm===norma && beta<norma[0]) {
+        const t=(norma[0]-beta)/(norma[0]+360-outer[1]);
+        r=innerEnd*(outerEnd/innerEnd)**t;
+      }
+      const width=arm[6]+.042*(r-arm[3]);
+      const spread=normal()*width+(random()<.12?.88*Math.sin(a*2.5):0);
+      const x=(r+spread)*Math.cos(a),y=(r+spread)*Math.sin(a);
+      const fade=Math.min(1,(beta-from)/12,(to-beta)/12);
+      association(x,y,r,a,spread,fade*strength,i);
+    }
+  }
+  function association(x,y,r,a,spread,strength,i) {
+    const warp=Math.max(0,r-9)**2*.023*Math.sin(a-.28);
+    const z=warp+normal()*(.02+.036*Math.max(0,r-7));
+    const lane=spread+.29+.15*noise(x,y);
+    const dust=1-.86*Math.exp(-lane*lane/.046);
+    const light=strength*dust*Math.max(0,Math.min(1,(16-r)*.37))*(1+.48*noise(.44*x,.44*y));
+    luminous(x,y,z,random()<.45?blue:ice,light,i%9===0);
+    if(i%601===0) {
+      const tint=random()<.3?pink:ice;
+      point(...sky(x,y,z),tint,17+random()*14,light*.87);
+      for(let j=0;j<38;j++) luminous(x+.16*normal(),y+.16*normal(),z,tint,.76*light,j%6===0);
+    }
+  }
+  segment(norma,outer[1]-360,54,24500,.78);
+  segment(outer,-85,71,15300,.81);
+  segment(scutum,-260,104,29000,1);
+  segment(sagittarius,-204,97,23600,.82);
+  segment(perseus,-135,235,29500,1);
+  segment(local,-18,44,5400,.72);
+  // GRAVITY (arXiv:2112.07478) R0; height relative to Reid's maser plane.
+  point(...sky(8.277,0,.0055),white,23,1.25);
+  point(0,0,0,amber,110,1.18);
+  point(0,0,0,white,32,1.1);
 }
 
 function galaxyRenderer(canvas,points) {
@@ -661,9 +995,9 @@ function galaxyRenderer(canvas,points) {
   shader(gl.VERTEX_SHADER,`
     in vec3 position, tint;
     in vec2 star;
-    uniform vec2 viewport, origin, pan, centre;
+    uniform vec2 viewport, origin, centre, drag;
     uniform float size, zoom, time, density, reveal;
-    uniform vec4 ripples[6];
+    uniform vec4 dome;
     out vec3 colour;
     out float flare;
     void main() {
@@ -678,15 +1012,20 @@ function galaxyRenderer(canvas,points) {
       } else {
         p=origin+(position.xy-centre)*size*zoom;
       }
-      p+=pan*depth*(sky?67.:32.);
-      float energy=0.;
-      // Keep the four navigation stars registered with their projected pins.
-      for(int i=0;i<6 && star.x>0.;i++) {
-        vec2 delta=p-ripples[i].xy;
-        float falloff=max(0.,1.-dot(delta,delta)/26500.);
-        vec2 impulse=ripples[i].zw*falloff*falloff;
-        p+=impulse*depth*(.9+.4*sin(seed))+vec2(-delta.y,delta.x)*length(impulse)*.004;
-        energy+=length(impulse)*.02;
+      float shade=1.;
+      // A rounded contact patch lifts the sheet. The surrounding fabric
+      // draws inward over a much wider area, with no hard boundary.
+      vec2 delta=p-dome.xy;
+      float d2=dot(delta,delta);
+      if(dome.w>0. && star.x>0. && d2<9.*dome.z*dome.z) {
+        float q=d2/(dome.z*dome.z);
+        float wrap=1.-q/9.;
+        wrap*=wrap;
+        float lift=wrap/(1.+.55*q+.38*q*q);
+        vec2 slope=delta/dome.z*lift;
+        p+=dome.w*(delta*(.79*lift-.24*wrap)
+          +vec2(0.,-.38*dome.z)*lift+drag*wrap);
+        shade+=dome.w*(.34*lift-dot(slope,vec2(1.,1.32)));
       }
       gl_Position=vec4((p/viewport*2.-1.)*vec2(1,-1),0.,1.);
       float radius=abs(star.x);
@@ -699,7 +1038,7 @@ function galaxyRenderer(canvas,points) {
       twinkle*=ignition*(1.+1.6*sin(ignition*3.14159));
       float fade=sky?1.:mix(.14,1.15,smoothstep(330.,1400.,size*zoom));
       float glow=sky?1.:mix(.31,1.,smoothstep(320.,1050.,size));
-      colour=tint*star.y*twinkle*mix(fade,glow,flare)*(1.+energy*.8);
+      colour=tint*star.y*twinkle*mix(fade,glow,flare)*shade;
     }`);
   shader(gl.FRAGMENT_SHADER,`
     precision mediump float;
@@ -729,29 +1068,34 @@ function galaxyRenderer(canvas,points) {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE,gl.ONE);
   const loc={};
-  for(const name of ['viewport','origin','pan','centre','size','zoom','time','density','ripples','reveal'])
+  for(const name of ['viewport','origin','centre','size','zoom','time','density','dome','drag','reveal'])
     loc[name]=gl.getUniformLocation(program,name);
-  return ({w,h,cx,cy,size,density},camera,pan,wake,time,reveal)=>{
+  function render({w,h,cx,cy,size,density},camera,dome,drag,time,reveal) {
     gl.viewport(0,0,canvas.width,canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform2f(loc.viewport,w,h);
     gl.uniform2f(loc.origin,cx,cy);
     gl.uniform2f(loc.centre,camera.x,camera.y);
-    gl.uniform2f(loc.pan,pan.x,pan.y);
     gl.uniform1f(loc.size,size);
     gl.uniform1f(loc.density,density);
     gl.uniform1f(loc.zoom,camera.zoom);
     gl.uniform1f(loc.time,time);
     gl.uniform1f(loc.reveal,reveal);
-    gl.uniform4fv(loc.ripples,wake);
+    gl.uniform4fv(loc.dome,dome);
+    gl.uniform2fv(loc.drag,drag);
     gl.drawArrays(gl.POINTS,0,points.length/8);
+  }
+  render.replace=next=>{
+    points=next;
+    gl.bufferData(gl.ARRAY_BUFFER,points,gl.STATIC_DRAW);
   };
+  return render;
 }
 
 // Use a smaller sample of the same catalogue on devices without WebGL.
 function simpleStars(canvas,points) {
   const ctx=canvas.getContext('2d',{alpha:false});
-  return ({w,h,cx,cy,size,density},camera,pan,wake,time,reveal)=>{
+  function render({w,h,cx,cy,size,density},camera,dome,drag,time,reveal) {
     ctx.setTransform(density,0,0,density,0,0);
     ctx.globalCompositeOperation='source-over';
     ctx.fillStyle='black';ctx.fillRect(0,0,w,h);
@@ -762,15 +1106,21 @@ function simpleStars(canvas,points) {
       if(!flare && i%40) continue;
       let x=sky?w/2+points[i]*Math.max(w,h)*.65:cx+(points[i]-camera.x)*size*camera.zoom;
       let y=sky?h/2+points[i+1]*Math.max(w,h)*.65:cy+(points[i+1]-camera.y)*size*camera.zoom;
-      x+=pan.x*19.2;y+=pan.y*19.2;
       if(x<0 || x>w || y<0 || y>h) continue;
-      for(let j=0;j<wake.length && !fixed;j+=4) {
-        const f=Math.max(0,1-((x-wake[j])**2+(y-wake[j+1])**2)/26500)**2;
-        x+=wake[j+2]*f;y+=wake[j+3]*f;
+      const dx=x-dome[0],dy=y-dome[1],d2=dx*dx+dy*dy;
+      let shade=1;
+      if(dome[3] && !fixed && d2<9*dome[2]**2) {
+        const q=d2/dome[2]**2,wrap=(1-q/9)**2,lift=wrap/(1+.55*q+.38*q*q);
+        const stretch=.79*lift-.24*wrap;
+        x+=dome[3]*(dx*stretch+drag[0]*wrap);
+        y+=dome[3]*(dy*stretch-.38*dome[2]*lift+drag[1]*wrap);
+        shade+=dome[3]*lift*(.34-(dx+1.32*dy)/dome[2]);
       }
       const r=flare?3:points[i+6]*1.2;
-      ctx.fillStyle=`rgba(${points[i+3]*255},${points[i+4]*255},${points[i+5]*255},${points[i+7]})`;
+      ctx.fillStyle=`rgba(${points[i+3]*255},${points[i+4]*255},${points[i+5]*255},${points[i+7]*shade})`;
       ctx.fillRect(x,y,r,r);
     }
-  };
+  }
+  render.replace=next=>{points=next;};
+  return render;
 }

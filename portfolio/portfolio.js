@@ -186,7 +186,8 @@ function drawScene(canvas, controls) {
   ctx = bitmap(foreground);
   ctx.scale(dpr,dpr);
   ridge(7, [[0,1.18],[.32,1.04],[.47,.96],[.57,.915],[.67,.85],[.77,.78],[.87,.735],[1,.64]], .022, 38);
-  ridge(8, [[0,1.2],[.4,1.09],[.59,1.015],[.68,.96],[.75,.9],[.81,.87],[.91,.81],[1,.725]], .015, 94);
+  drawLake(ctx,canvas,w,h,dpr,color,mobile);
+  ridge(8, [[0,1.2],[.6,1.17],[.72,1.13],[.765,1.02],[.82,.92],[.91,.81],[1,.725]], .015, 94);
   finishLayer(ctx);
   function finishLayer(layer) {
     texture(layer,.95);
@@ -620,6 +621,7 @@ function landscape() {
     signal(e.clientX-box.left,e.clientY-box.top);
   });
   cableRide(immerse);
+  lakeOtter(scene,controls);
   function update(event) {
     const name = event?.target?.name;
     if (name==='night') followSystem=false;
@@ -1903,31 +1905,11 @@ function experience() {
   milestones.onchange = filter;
   filter();
 
-  const scope = $('.scope');
-  let aimedAt;
-  all('.awards a').forEach((award,index) => {
-    const aim = () => {
-      if (scope.closest('.universe') || aimedAt===index) return;
-      aimedAt=index;
-      scope.style.setProperty('--angle', `${index*21-64}deg`);
-      if ($('.still')) return;
-      $('.sight',scope).animate([{opacity:0},{opacity:1,offset:.45},{opacity:0}],{duration:1250});
-      $('.orbit-ring',scope).animate([{strokeDashoffset:355},{strokeDashoffset:0}],{duration:900});
-    };
-    // Scrolling to a keyboard-focused award can move others under a stationary pointer.
-    award.addEventListener('pointermove',aim);
-    award.addEventListener('focus',aim);
-  });
 }
 
-function instrumentEffects(audio,master) {
-  const input=audio.createGain(),volume=audio.createGain();
-  input.connect(volume).connect(master);
-  let room,echo,feedback,delay,delayTime=.32;
-  function spaces() {
-    // Stereo impulse with a short early reflection and a long diffuse tail.
-    const reverb=audio.createConvolver();
-    delay=audio.createDelay();
+let roomImpulse;
+function concertRoom(audio) {
+  if(!roomImpulse) {
     const buffer=audio.createBuffer(2,Math.floor(audio.sampleRate*2.8),audio.sampleRate);
     const random=randomSource(87);
     for(let i=0;i<2;i++) {
@@ -1935,11 +1917,26 @@ function instrumentEffects(audio,master) {
       for(let j=0;j<data.length;j++) data[j]=(random()*2-1)*(1-j/data.length)**3;
       data[Math.floor(audio.sampleRate*(.04+i*.009))]+=12;
     }
-    reverb.buffer=buffer;
-    delay.delayTime.value=delayTime;
-    room=audio.createGain();echo=audio.createGain();feedback=audio.createGain();
-    room.gain.value=echo.gain.value=feedback.gain.value=0;
+    roomImpulse=buffer;
+  }
+  const reverb=audio.createConvolver();
+  reverb.buffer=roomImpulse;
+  return reverb;
+}
+function instrumentEffects(audio,master,roomOnly=false) {
+  const input=audio.createGain(),volume=audio.createGain();
+  input.connect(volume).connect(master);
+  let room,echo,feedback,delay,delayTime=.32;
+  function spaces() {
+    const reverb=concertRoom(audio);
+    room=audio.createGain();
+    room.gain.value=0;
     input.connect(reverb).connect(room).connect(master);
+    if(roomOnly) return;
+    delay=audio.createDelay();
+    delay.delayTime.value=delayTime;
+    echo=audio.createGain();feedback=audio.createGain();
+    echo.gain.value=feedback.gain.value=0;
     input.connect(delay).connect(echo).connect(master);
     delay.connect(feedback).connect(delay);
   }
@@ -1948,8 +1945,8 @@ function instrumentEffects(audio,master) {
     const set=(param,value)=>param.setTargetAtTime(value,audio.currentTime,.02);
     const left=Math.max(0,-amount),right=Math.max(0,amount);
     set(volume.gain,1-.45*Math.abs(amount));
-    if(room) {
-      set(room.gain,left*1.65);
+    if(room) set(room.gain,left*1.65);
+    if(echo) {
       set(echo.gain,right*.74);
       set(feedback.gain,right*.56);
     }
@@ -3032,10 +3029,13 @@ function piano(title) {
     describe();
     plot();
   }
+  const guitar=classicalInstrument(),instrument=liveInstrument($('#classical-sound'));
+  let classical=false;
   function release(i,group=voices,when) {
     const voice=group.get(i);
     if(!voice) return;
     clearTimeout(voice.timer);
+    if(voice.pluck) voice.pluck.release(when??audio.currentTime);
     if(voice.bus) {
       const now=when ?? audio.currentTime;
       const tail=voice.part ? .052 : .025;
@@ -3055,6 +3055,7 @@ function piano(title) {
     maker?.pause();
     clearAccents();
     for(const i of voices.keys()) release(i);
+    instrument.stop();
     // Put the dot back after lifting the keys, so the final chord rings
     // out in its own key rather than sliding to the user's previous tuning.
     stopSong?.(manual===true);
@@ -3073,9 +3074,13 @@ function piano(title) {
     if(held) keys[i].ariaPressed='true';
     else if(!bending) voice.timer=setTimeout(()=>{release(i,accents);sync();},1800);
     if(!audio) return;
-    voice.bus=audio.createGain();
-    voice.bus.connect(space.input);
     const hz=frequencies[i],volume=dot ? .21 : velocity;
+    if(!part && instrument.custom) {
+      voice.pluck=instrument.pluck(audio,space.input,hz,bend,start,volume);
+      return;
+    }
+    voice.bus=audio.createGain();
+    voice.bus.connect(classical && part?guitar.original:space.input);
     // A finger pluck near a quarter of the string suppresses the fourth
     // harmonic. The upper harmonics die away well before the warm body tone.
     for(const [ratio,level,decay] of partials) {
@@ -3106,7 +3111,7 @@ function piano(title) {
   function latch(i) {
     if(stopSong) silence();
     enable();
-    if(maker?.open) return maker.note(i);
+    if(maker?.open && !maker.settings) return maker.note(i);
     clearAccents();
     if(voices.has(i)) release(i);
     else sound(i,true,audio?.currentTime ?? 0);
@@ -3211,6 +3216,7 @@ function piano(title) {
     if(typeof laCatedral!=='undefined') {
       addRecord('season','','Seasonal song','var(--orange)');
       addRecord('zombies',shesNotThere.title,shesNotThere.artist,'#ce95c0');
+      if(typeof recuerdos!=='undefined') addRecord('recuerdos',recuerdos.title,recuerdos.artist,'#e38b55');
       addRecord('all','La Catedral','All three movements','#edbb58');
       const colours=['#71b8b2','#ec947d','#90a9d3'];
       laCatedral.forEach(({title},i)=>addRecord(String(i),title,'La Catedral',colours[i]));
@@ -3238,6 +3244,7 @@ function piano(title) {
     function current() {
       if(seasonal()) return seasonalSongs[season.value];
       if(selection==='zombies') return shesNotThere;
+      if(selection==='recuerdos') return recuerdos;
       return laCatedral[selection==='all'?0:selection];
     }
     let movement;
@@ -3288,24 +3295,28 @@ function piano(title) {
       const [from,to]=Array.isArray(shift)?shift:[shift,shift];
       return {steps,space:effect/100,from:from*100,to:to*100};
     }
-    function playParts(parts,when,step,energy) {
+    function playParts(parts,when,step,energy,cell) {
       const accent=step===0 ? 1.09 : step%2 ? .86 : 1;
       for(const [part,keys] of Object.entries(parts)) {
         const level=part==='lead' ? 1 : part==='bass' ? .78 : .46;
         for(const [j,key] of keys.entries()) {
           if(part!=='lead' && (voices.has(key) || parts.lead?.includes(key))) continue;
           const velocity=level*energy*accent*(midi[key]+bend/100>76 ? .88 : 1);
-          sound(key,true,when+j*.009,null,false,part,velocity);
+          const at=when+j*.009;
+          sound(key,true,at,null,false,part,velocity);
+          if(classical) voices.get(key).pluck=guitar.pluck(frequencies[key],bend,at,velocity,cell,step,j,part,keys.length,spaceAmount);
         }
       }
     }
     function replay() { play(true); }
     function play(automatic=false) {
-      if(maker?.open) maker.close();
+      if(maker?.open && !maker.settings) maker.close();
       silence();
       const score=current();
       if(!score) return;
       enable();
+      classical=!!(score.guitar || score.events);
+      if(classical) guitar.start(audio,master,score,spaceAmount);
       if(score.bars && !arrangements.has(score)) {
         arrangements.set(score,score.bars.map(row=>arrange(score,row)));
       }
@@ -3313,6 +3324,8 @@ function piano(title) {
       let dancer=automatic?resident:null;
       let clock,cueTimer,barIndex=-1,stepIndex=-1,hits=0;
       stopSong=manual=>{
+        if(classical) guitar.stop();
+        classical=false;
         cancelAnimationFrame(clock);
         clearTimeout(cueTimer);
         dancer?.finish();
@@ -3337,6 +3350,7 @@ function piano(title) {
             const piece=suite[section],cell=60/piece.bpm;
             if(movement!==piece) {
               movement=piece;
+              guitar.select(piece);
               space.tempo(piece.bpm);
               label();
             }
@@ -3356,7 +3370,7 @@ function piano(title) {
               if(time(end)<=audio.currentTime) continue;
               if(spaceAmount!==piece.space || bend!==shift*100) moveDot(piece.space,shift*100);
               const when=Math.max(audio.currentTime,time(at));
-              playParts({lead:chord.split('+').map(readNote)},when,0,piece.dynamics[Math.floor(at/4)]);
+              playParts({lead:chord.split('+').map(readNote)},when,0,piece.dynamics?.[Math.floor(at/4)] ?? 1,at);
               releaseAt=end;
               changed=true;
             }
@@ -3400,7 +3414,7 @@ function piano(title) {
           // and their running waveform need no new attack or redraw.
           if(!held) {
             const energy=score.dynamics?.[Math.floor(index/4)] ?? 1;
-            playParts(parts,when,slot,energy);
+            playParts(parts,when,slot,energy,index);
           }
           if(hit && 'LMH'.includes(hit)) {
             playLandscapeHit(hit,hits++,when);
@@ -3461,6 +3475,29 @@ function piano(title) {
     const panel=$('#loop'),lead=$('.lead',hero),row=$('.beats',panel);
     const play=$('.loop-play',panel),clear=$('.loop-clear',panel),tempo=$('input',panel);
     const help=$('.loop-help',panel),scene=$('.landscape',hero);
+    const settings=$('#classical-sound',panel),gear=$('.loop-settings',panel),back=$('.loop-back',panel);
+    const heading=$('.loop-tools strong',panel),reset=$('.tone-reset',panel);
+    $('.tone-preview',panel).onclick=()=>{
+      enable();
+      preview(0);
+    };
+    function showSettings(open) {
+      for(const item of [play,tempo.parentElement,clear,row,help]) item.hidden=open;
+      gear.hidden=open;
+      settings.hidden=back.hidden=heading.hidden=reset.hidden=!open;
+      if(open) instrument.home();
+      gear.setAttribute('aria-expanded',String(open));
+      panel.setAttribute('aria-label',open?'Instrument settings':'Loop maker');
+    }
+    gear.onclick=()=>{
+      showSettings(true);
+      back.focus({preventScroll:true});
+    };
+    back.onclick=()=>{
+      if(instrument.back()) return;
+      showSettings(false);
+      gear.focus({preventScroll:true});
+    };
     const empty=()=>({keys:new Set(),drums:[],space:0,cents:0});
     const beats=Array.from({length:8},empty);
     const filled=beat=>beat.keys.size || beat.drums.length;
@@ -3536,22 +3573,29 @@ function piano(title) {
       render();
     }
     function close() {
-      silence();
+      if(!classical) silence();
       panel.hidden=true;
+      showSettings(false);
       lead.hidden=false;
       dot.setAttribute('aria-expanded','false');
       keys.forEach(key=>key.classList.remove('in-beat'));
-      moveDot(0,0);
+      if(!classical) moveDot(0,0);
     }
     function toggleMaker() {
       if(!panel.hidden) return close();
-      // Seed the first draft with a chord the visitor already has down.
-      if(!beats.some(filled)) beats[selected].keys=new Set(voices.keys());
-      silence();
+      // A playing record can be adjusted live without seeding a beat
+      // with its notes or interrupting the performance.
+      if(!classical) {
+        if(!beats.some(filled)) beats[selected].keys=new Set(voices.keys());
+        silence();
+      }
       panel.hidden=false;
       lead.hidden=true;
       dot.setAttribute('aria-expanded','true');
-      pick();
+      if(classical) {
+        render();
+        showSettings(true);
+      } else pick();
     }
     function note(i) {
       const chord=beats[selected].keys;
@@ -3563,7 +3607,7 @@ function piano(title) {
       render();
     }
     function tune(horizontal,cents) {
-      if(panel.hidden) return;
+      if(panel.hidden || !settings.hidden || classical) return;
       const beat=beats[selected];
       if(beat.space===horizontal && beat.cents===cents) return;
       beat.space=horizontal;
@@ -3610,7 +3654,7 @@ function piano(title) {
     };
     $('.loop-close',panel).onclick=()=>{close();dot.focus({preventScroll:true});};
     scene.addEventListener('click',e=>{
-      if(panel.hidden || e.target.closest('button')) return;
+      if(panel.hidden || !settings.hidden || classical || e.target.closest('button')) return;
       const box=scene.getBoundingClientRect();
       const point={u:(e.clientX-box.left)/box.width,v:(e.clientY-box.top)/box.height};
       const drums=beats[selected].drums;
@@ -3620,7 +3664,8 @@ function piano(title) {
     });
     dot.setAttribute('aria-controls',panel.id);
     dot.setAttribute('aria-expanded','false');
-    return {toggleMaker,note,tune,pause,close,hold,get open(){return !panel.hidden;},get playing(){return playing;}};
+    return {toggleMaker,note,tune,pause,close,hold,get open(){return !panel.hidden;},
+      get settings(){return !settings.hidden;},get playing(){return playing;}};
   }
   function bind(dot) {
     const hint=dot.title;
@@ -3717,13 +3762,17 @@ function piano(title) {
       if(spaceAmount!==value) {
         spaceAmount=value;
         space?.apply(value);
+        if(classical) guitar.space(value);
         caption.dataset.effect=value?`${value<0?'Reverb':'Delay'} ${Math.round(Math.abs(value)*100)}%`:'';
       }
       const pitch=Math.round(cents/scale);
       if(bend!==pitch) {
         bend=pitch;
+        if(classical) guitar.bend(bend);
+        instrument.bend(bend);
         for(const group of [voices,accents]) {
           for(const voice of group.values()) {
+            if(!voice.part && !instrument.continuous) continue;
             for(const string of voice.strings) string.detune.setTargetAtTime(bend,audio.currentTime,.012);
           }
         }
@@ -3731,7 +3780,8 @@ function piano(title) {
         if($('.still') && (voices.size || accents.size)) plot();
       }
       const shifted=!!(spaceAmount || bend);
-      dot.title=shifted?`${caption.dataset.effect || 'Pitch'} · ${bend}¢ · Tap to centre`:maker?.open?'Close loop maker':hint;
+      dot.title=classical?(maker?.open?'Close loop maker':'Instrument settings'):
+        shifted?`${caption.dataset.effect || 'Pitch'} · ${bend}¢ · Tap to centre`:maker?.open?'Close loop maker':hint;
       dot.setAttribute('aria-label',dot.title);
       if(record) maker?.tune(spaceAmount,bend);
       if(record) place(...offset(spaceAmount,bend));
@@ -3802,7 +3852,7 @@ function piano(title) {
     });
     dot.onpointerdown=e=>{
       if(!e.isPrimary || e.button!==0) return;
-      if(stopSong) silence();
+      if(stopSong && !classical) silence();
       cancelAnimationFrame(animation);
       enable();
       moved=false;
@@ -3815,6 +3865,11 @@ function piano(title) {
       if(!moved) {
         if(Math.hypot(dx,dy)<6) return;
         moved=true;
+        if(classical) {
+          const gesture=drag;
+          silence();
+          drag=gesture;
+        }
         audition();
       }
       // Shorten only the side facing a nearby screen edge. Each end is
@@ -3829,7 +3884,7 @@ function piano(title) {
       adjust(axis(drag.amount,dx,drag.sx,innerWidth),-1200*axis(-drag.bend/1200,dy,drag.sy,innerHeight));
     };
     dot.onpointerup=e=>{
-      if(drag?.id!==e.pointerId || moved || !(spaceAmount || bend)) return;
+      if(drag?.id!==e.pointerId || moved || classical || !(spaceAmount || bend)) return;
       // Touch browsers can omit the click when the hit area is the dot's halo.
       moved=true;
       centre();
@@ -3861,6 +3916,7 @@ function piano(title) {
     dot.onkeyup=dot.onblur=()=>{if(drag?.keyboard) finish();};
     return e=>{
       if(e.detail && moved) return;
+      if(classical && !e.shiftKey) return maker.toggleMaker();
       if(stopSong) silence();
       if(spaceAmount || bend) centre();
       else if(e.shiftKey) {
@@ -5489,6 +5545,37 @@ function soundPlane(x,w,duration) {
   return mix.stop;
 }
 
+function soundStorm(seconds,strikes) {
+  const mix=motionAudio();
+  if(!mix) return;
+  const {start,air,layer,filter,pan}=mix;
+  // The short gust and distant rolls share a noise texture, with different
+  // playback rates and falling filter frequencies to soften each echo.
+  function burst(at,rate,high,low,level,rise,length) {
+    const {volume}=layer(air,0,at,rate);
+    const band=filter('bandpass',high,.85);
+    band.frequency.exponentialRampToValueAtTime(low,at+length);
+    volume.connect(band).connect(pan);
+    volume.gain.setValueAtTime(0,at);
+    volume.gain.linearRampToValueAtTime(level,at+rise);
+    volume.gain.exponentialRampToValueAtTime(.0001,at+length);
+  }
+  const rain=layer(air,0,start,.78,true).volume;
+  rain.connect(filter('highpass',900,-2)).connect(filter('lowpass',4800,-3)).connect(pan);
+  rain.gain.setValueAtTime(0,start);
+  rain.gain.linearRampToValueAtTime(.038,start+seconds*.26);
+  rain.gain.linearRampToValueAtTime(.026,start+seconds*.58);
+  rain.gain.exponentialRampToValueAtTime(.0001,start+seconds*.79);
+  burst(start,.72,620,1150,.048,.28,1.2);
+  strikes.forEach((at,i)=>{
+    const flash=start+seconds*at;
+    burst(flash+.055,1.1,1450,310,i?.064:.09,.018,.27);
+    burst(flash+.09,.46,225,65,i?.23:.32,.085,1.46);
+    burst(flash+.34,.31,148,52,i?.16:.24,.16,1.28);
+  });
+  return mix.stop;
+}
+
 function punctuation(chord) {
   const colors={Languages:'#e66833',ML:'#009c94',Data:'#478ddc',LLMs:'#a071d8',Tooling:'#c8981d'};
   for(const [kind,ink] of Object.entries(colors)) {
@@ -5521,10 +5608,10 @@ function punctuation(chord) {
   stage.className='dot-stage';
   stage.setAttribute('aria-hidden','true');
   const ctx=stage.getContext('2d');
-  let frame, timer,closePeek,stopPlane;
+  let frame, timer,closePeek,stopEffect;
   function clear() {
-    stopPlane?.();
-    stopPlane=null;
+    stopEffect?.();
+    stopEffect=null;
     closePeek?.();
     closePeek=null;
     $('#contact .folding')?.classList.remove('folding');
@@ -5533,7 +5620,7 @@ function punctuation(chord) {
     stage.remove();
   }
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden && stopPlane) clear();
+    if(document.hidden && stopEffect) clear();
   });
   for(const [selector,label,effect] of actions) {
     const host=$(selector), button=document.createElement('button');
@@ -5566,6 +5653,10 @@ function punctuation(chord) {
       if(effect==='chord') return playNotes(e);
       if(effect==='projects') return drive(button);
       if(effect==='timeline') return climb(button);
+      if(effect==='storm') {
+        stopEffect=metStorm(button,clear);
+        return;
+      }
       if(effect==='skills' && !$('.still')) return pinball(button);
       play(button,effect);
     };
@@ -5602,7 +5693,7 @@ function punctuation(chord) {
     const duration=effect==='plane'?4300:2200;
     if(effect==='plane') {
       button.classList.add('folding');
-      if(!still) stopPlane=soundPlane(x,w,duration/1000);
+      if(!still) stopEffect=soundPlane(x,w,duration/1000);
     }
     const start=performance.now();
     function draw(now) {
@@ -5612,17 +5703,6 @@ function punctuation(chord) {
       ctx.save();
       ctx.lineCap='round';ctx.lineJoin='round';
       ctx.globalAlpha=Math.min(1,(1-t)*5);
-      if(effect==='storm') {
-        const article=button.parentElement,range=document.createRange();
-        range.selectNodeContents($('small',article));
-        const date=range.getBoundingClientRect();
-        range.selectNodeContents($('h3',article));
-        const left=Math.max(date.right,range.getBoundingClientRect().right)+6;
-        const right=article.getBoundingClientRect().right;
-        const size=Math.max(.1,Math.min(.59,(right-left)/126));
-        ctx.translate(left+Math.min(70,(right-left)/2),date.top+date.height/2);
-        ctx.scale(size,size);
-      }
       dotScene(ctx,effect,t,x,y,w,h,destinations,still);
       ctx.restore();
       if(still) timer=setTimeout(clear,1400);
@@ -5641,7 +5721,7 @@ function dotScene(ctx,effect,t,x,y,w,h,destinations,still) {
     ctx.beginPath();ctx.arc(a,b,radius,0,tau);
     ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
   }
-  if(t<.3 && effect!=='plane' && effect!=='storm') ring(x,y,4+110*t,orange,3-9*t);
+  if(t<.3 && effect!=='plane') ring(x,y,4+110*t,orange,3-9*t);
   if(destinations.length) {
     destinations.forEach((target,i)=>{
       const {el,x:tx,y:ty,text,ink}=target;
@@ -5721,14 +5801,6 @@ function dotScene(ctx,effect,t,x,y,w,h,destinations,still) {
     }
     path(ctx,[[cx-r,cy+r*.5],[cx+r,cy+r*.5]],orange,4);
     disc(ctx,cx+r*(2*t-1),cy+r*.5,9,orange);
-  } else if(effect==='storm') {
-    const a=0,b=0;
-    for(let i=0;i<3;i++) disc(ctx,a+(i-1)*31,b+(i%2?-14:0),25+i*2,'#54758e');
-    for(let i=0;i<24;i++) {
-      const dx=a-45+i*4,dy=b+24+(t*240+i*17)%43;
-      path(ctx,[[dx,dy],[dx-4,dy+10]],blue,2);
-    }
-    if(t>.22) polygon(ctx,[[a,b],[a+19,b],[a+3,b+27],[a+17,b+27],[a-19,b+72],[a-7,b+35],[a-21,b+35]],gold);
   } else if(effect==='impact') {
     const u=clamp((t-.37)*1.8);
     if(!u) {
