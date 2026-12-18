@@ -25,6 +25,7 @@
   <script defer src="otter.js"></script>
   <script defer src="storm.js"></script>
   <script defer src="portfolio.js"></script>
+  <script defer src="tree.js"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -52,6 +53,49 @@
       <button class="menu" aria-label="Toggle navigation" aria-controls="navigation" aria-expanded="false"><i></i><i></i></button>
     </div>
   </header>
+  <div class="page-trail" role="navigation" aria-label="Section tree" hidden>
+    <div class="route">
+      <svg class="trunk" aria-hidden="true">
+        <defs>
+          <g id="sprig" stroke-width="1.3">
+            <path d="M27 26C17 23 21 12 8 9M19 18Q15 15 8 18M16 13Q16 9 19 5"/>
+            <path stroke="none" fill="currentColor" d="M12 11C4 12 4 7 1 3Q11 2 12 11M17 9Q14 3 21 0Q22 7 17 9"/>
+            <path stroke="none" fill="var(--sage)" d="M13 16Q8 24 0 20Q5 13 13 16"/>
+            <circle cx="11" cy="16" r="1.8" stroke="none" fill="var(--bud)"/>
+          </g>
+          <g id="shoot" stroke-width="1.3">
+            <path d="M27 26Q19 16 6 14M19 19Q15 15 15 9M12 15L9 8"/>
+            <path stroke="none" fill="currentColor" d="M12 15Q5 20 0 13Q8 10 12 15M16 13Q10 7 16 1Q21 8 16 13"/>
+            <path stroke="none" fill="var(--sage)" d="M20 20Q11 18 9 24Q17 26 20 20"/>
+            <circle cx="9" cy="8" r="2" stroke="none" fill="var(--bud)"/>
+          </g>
+          <g id="bough" stroke-width="1.3">
+            <path d="M27 26C11 22 19 9 9 5M17 19Q13 15 5 14M15 15Q16 13 22 10"/>
+            <path stroke="none" fill="currentColor" d="M12 8Q4 8 3 0Q13 1 12 8M11 15Q3 18 0 11Q9 9 11 15"/>
+            <path stroke="none" fill="var(--sage)" d="M17 13Q17 6 24 5Q24 11 17 13"/>
+            <circle cx="10" cy="19" r="1.7" fill="var(--bud)" stroke="none"/>
+          </g>
+        </defs>
+        <path id="tree-stem"/>
+        <use class="lit-stem forest" href="#tree-stem"/>
+        <use class="lit-stem footer" href="#tree-stem"/>
+      </svg>
+      <a href="#home"><svg aria-hidden="true"><use href="#sprig"/></svg><span>Home</span></a>
+      <a href="#work"><svg aria-hidden="true"><use href="#shoot"/></svg><span>Projects</span></a>
+      <a href="#experience"><svg aria-hidden="true"><use href="#bough"/></svg><span>Experience</span></a>
+      <a href="#about"><svg aria-hidden="true"><use href="#sprig"/></svg><span>About</span></a>
+      <a href="#credentials"><svg aria-hidden="true"><use href="#bough"/></svg><span>Credentials</span></a>
+      <a href="#contact"><svg aria-hidden="true"><use href="#shoot"/></svg><span>Contact</span></a>
+      <div class="trail-thumb" aria-hidden="true">
+        <span></span>
+        <svg viewBox="0 0 32 36">
+          <path fill="#fa582a" stroke="#fff2ce" stroke-width="1.5" d="M9 28C-2 12 15 5 26 2C25 16 28 30 9 28Z"/>
+          <path fill="#ff9946" stroke="none" d="M9 27Q15 14 25 4C20 12 26 25 9 27"/>
+          <path stroke="#ffe4ae" stroke-width="1.3" d="M6 33Q13 18 22 9M11 24 10 16M15 18 21 16M13 21 20 21M16 16 16 12"/>
+        </svg>
+      </div>
+    </div>
+  </div>
   <main id="home">
     <section class="hero" aria-labelledby="name">
       <div class="landscape">

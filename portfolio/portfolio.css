@@ -28,6 +28,69 @@ svg.down { transform: rotate(90deg); }
 ::selection { background: #ffb397; color: #141e28; }
 .skip { position: fixed; top: -100px; left: 1rem; background: var(--paper); padding: 1rem; z-index: 10; }
 .skip:focus { top: 1rem; }
+/* Section tree */
+html.has-trail { scrollbar-width: none; }
+html.has-trail::-webkit-scrollbar { display: none; }
+.page-trail {
+  position: fixed; z-index: 7; inset: 0 0 0 auto; width: min(48px,var(--edge));
+  cursor: pointer; touch-action: none; user-select: none;
+  --bark: #90765a; --foliage: #41685b; --sage: #829579; --bud: #e87942;
+  --gold: #dab98a;
+}
+.night .page-trail,.route a.lit {
+  --bark: var(--gold); --foliage: #a6c9ae; --sage: #78a69b; --bud: #ffa164;
+}
+.immersed .page-trail, body:has(dialog[open]) .page-trail { visibility: hidden; }
+.route { position: absolute; inset: 34px 4px 22px auto; width: 48px; }
+.route .trunk {
+  width: 100%; height: 100%; overflow: visible; pointer-events: none;
+  stroke: none; fill: var(--bark); opacity: .91;
+}
+.lit-stem { fill: var(--gold); }
+.night .lit-stem { display: none; }
+.route a {
+  position: absolute; width: 28px; height: 28px; margin: -26px 0 0 -27px;
+  color: var(--foliage); border-radius: 50%;
+}
+.route a svg { width: 28px; height: 28px; stroke: var(--bark); transform-origin: 27px 26px; }
+.route a.east { margin-left: -1px; }
+.route a.east svg { transform: scaleX(-1); translate: -26px; }
+.route a:is(:hover,:focus-visible) { color: var(--orange); --sage: #ffa164; }
+.route a.lit svg,.night .route a svg { filter: drop-shadow(0 1px 1px #101c2d80); }
+.has-trail body:not(.immersed) .hero::after {
+  content: ""; position: absolute; inset: 0 0 0 auto; width: 110px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, #0a20375c);
+  mask-image: linear-gradient(transparent 35%, black 64%, transparent);
+}
+.has-trail.night .hero::after { mask-image: linear-gradient(transparent 12%, black 50%, transparent); }
+.route a:focus-visible { outline-offset: 1px; }
+.trail-thumb {
+  position: absolute; top: -16px; left: -16px; width: 32px; height: 32px; cursor: grab;
+}
+.trail-thumb svg {
+  width: 32px; height: 32px; rotate: var(--tilt); filter: drop-shadow(0 1px 2px #42260e52);
+}
+.route span {
+  position: absolute; right: 34px; top: 1px; width: max-content;
+  font: 500 11px/26px var(--mono); color: var(--paper); background: var(--ink);
+  padding: 0 12px; border-radius: 20px; box-shadow: 0 2px 10px #06182924;
+  pointer-events: none; opacity: 0;
+}
+.route .east span { right: 55px; }
+.route a.lit span { background: #f8f7f2; color: #121e2b; }
+.trail-thumb span { top: 4px; right: 44px; }
+.route a:is(:hover,:focus-visible) span,.trail-thumb:hover span,.descending .trail-thumb span { opacity: 1; }
+.page-trail.descending, .descending .trail-thumb { cursor: grabbing; }
+@media (prefers-reduced-motion:no-preference) {
+  .trail-thumb svg { transition: rotate .16s ease-out,scale .25s; }
+  .trail-thumb:hover svg,.descending .trail-thumb svg { scale: 1.15; }
+  .route a svg { transition: scale .25s, color .2s; }
+  .route a:is(:hover,:focus-visible) svg { scale: 1.1; }
+  .route span { transition: opacity .15s; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .trail-thumb svg { rotate: none; }
+}
 .wrap { margin-inline: var(--edge); }
 header { position: sticky; top: 0; background: var(--paper); z-index: 5; border-bottom: 1px solid var(--line); }
 .bar, nav, .socials, .actions, .button, .text-link, .scene-toggle, .section-head, .end, .footer-links { display: flex; align-items: center; }
@@ -724,6 +787,12 @@ dialog .stack { font: .85rem/1.75 var(--mono); margin: 1.6rem 0; }
 
 @media (max-width: 1000px) {
   :root { --edge: 5vw; }
+  .has-trail .wrap { margin-right: 55px; }
+  .has-trail .scene { right: 55px; }
+  .page-trail { width: 48px; }
+  .route { right: 1px; }
+  .route a svg { scale: .85; }
+  .route a:is(:hover,:focus-visible) svg { scale: .95; }
   nav { gap: 1.3rem; }
   .lead { max-width: 42vw; }
   .intro { padding-block: 3.5rem; }
