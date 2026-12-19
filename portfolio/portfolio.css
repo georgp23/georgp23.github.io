@@ -986,7 +986,9 @@ body.immersed { overflow: hidden; }
   .sky { mask-image: linear-gradient(transparent,black 26%); }
   .immersive { height: 38px; width: 38px; }
 }
-.offscreen *, .offscreen *::after,.offscreen *::before, :root:not(.night) .sky * { animation-play-state: paused; }
+/* Override the animation shorthands on individual wings, sky layers and gondola. */
+.offscreen *, .offscreen *::after, .offscreen *::before,
+:root:not(.night) .sky *, :root:not(.night) .sky::after { animation-play-state: paused !important; }
 .still *, .still *::before, .still *::after { animation-play-state: paused !important; transition-duration: 0s !important; }
 .still dialog[open] { animation: none; }
 .still :is(#terrain,#forest,.cable) { transform: none; }
