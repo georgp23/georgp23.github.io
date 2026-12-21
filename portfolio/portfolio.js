@@ -697,6 +697,9 @@ function landscape() {
       plane.style.setProperty('--dy',`${y}px`);
     }
   }
+  // Register the otter's geometry read before parallax writes styles on
+  // the same pointer event, avoiding a forced style update between them.
+  lakeOtter(scene,controls);
   hero.onpointermove = e => {
     if (e.pointerType!=='mouse' || !controls.motion.checked || drag) return;
     const dx = (e.clientX/innerWidth-.5)*2;
@@ -713,7 +716,6 @@ function landscape() {
     signal(e.clientX-box.left,e.clientY-box.top);
   });
   cableRide(immerse);
-  lakeOtter(scene,controls);
   function update(event) {
     const name = event?.target?.name;
     if (name==='night') followSystem=false;

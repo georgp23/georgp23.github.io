@@ -897,6 +897,9 @@ dialog .stack { font: .85rem/1.75 var(--mono); margin: 1.6rem 0; }
 .night .orb::before { mix-blend-mode: multiply; background-image: radial-gradient(circle at 31% 27%,#b8b9ac 0 7%,transparent 8%),radial-gradient(circle at 40% 38%,#c6c6b6 0 4%,transparent 4.5%),radial-gradient(circle at 71% 51%,#bdc1b9 0 9%,transparent 10%),radial-gradient(circle at 22% 59%,#c3c4bc 0 3%,transparent 4%); }
 .night .orb::after { border-color: #fff4cb; }
 @keyframes orbit { to { rotate: 1turn; } }
+/* Parallax offsets belong to each plane, never to the moving cabin's SVG. */
+@property --dx { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --dy { syntax: "<length>"; inherits: false; initial-value: 0px; }
 #terrain, #forest { transition: filter 1s,transform 1.1s cubic-bezier(.2,.7,.2,1); }
 #terrain { transform: translate(calc(var(--dx,0px)*.45),calc(var(--dy,0px)*.45)) scale(1.02); }
 #forest { transform: translate(var(--dx,0px),var(--dy,0px)) scale(1.045); }
