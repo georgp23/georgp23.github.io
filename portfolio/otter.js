@@ -221,12 +221,12 @@ function lakeOtter(scene,controls) {
       draw(0);
     } else if(!paused()) frame=requestAnimationFrame(loop);
   }
-  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync();}).observe(scene);
   const observer=new ResizeObserver(resize);
   observer.observe(scene);observer.observe($('.scene'));
   new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['class']});
   document.addEventListener('visibilitychange',sync);
   resize();
+  return on=>{visible=on;sync();};
 }
 
 // Only the head's pose changes. Print its shading and 35 guard hairs once

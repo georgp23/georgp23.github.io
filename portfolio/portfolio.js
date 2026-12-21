@@ -243,10 +243,37 @@ function paintSky() {
   }
 }
 
+// The opaque sticky header hides the last strip of the hero at Projects.
+// Account for that strip and any artwork spilling past the observed box.
+function watchScene(element,change) {
+  const header=$('header');
+  let observer,margin,height,spill=0;
+  function measure() {
+    if(height===undefined) return;
+    const top=spill-height;
+    if(top===margin) return;
+    margin=top;
+    observer?.disconnect();
+    observer=new IntersectionObserver(([entry],source)=>{
+      if(source===observer) change(entry.isIntersecting);
+    },{rootMargin:`${top}px 0px 0px`});
+    observer.observe(element);
+  }
+  new ResizeObserver(()=>{
+    height=Math.floor(header.getBoundingClientRect().height);
+    measure();
+  }).observe(header);
+  return depth=>{spill=depth;measure();};
+}
+
 // Wrap particles horizontally after wind displacement so even a tall, narrow
 // scene stays covered. The lower edge catches rain and sheds larger droplets.
 function weather(controls) {
   const layer=$('.weather'), ctx=layer.getContext('2d');
+  const hero=$('.hero');
+  let fieldVisible=true;
+  // A few dangling droplets can remain visible after the sky has gone.
+  watchScene(hero,on=>{fieldVisible=on;});
   // Print the soft rim and white centre once. Each particle keeps its
   // own size, wind, opacity and position without tracing two new arcs.
   const flake=document.createElement('canvas');
@@ -264,7 +291,8 @@ function weather(controls) {
     if (!amount) return;
     const night=document.documentElement.classList.contains('night');
     const wide=document.body.classList.contains('immersed');
-    const count=Math.min(particles.length,Math.ceil(w*h*amount/(snow?1900:970)));
+    const count=fieldVisible || !controls.motion.checked
+      ? Math.min(particles.length,Math.ceil(w*h*amount/(snow?1900:970))) : 0;
     const ink=night?'#bde8ff':'#6594b5';
     ctx.lineCap='round';
     ctx.save();
@@ -361,13 +389,17 @@ function weather(controls) {
     paint();
     if(visible && controls.motion.checked && !document.hidden) frame=requestAnimationFrame(loop);
   }
-  new IntersectionObserver(([entry])=>{
-    visible=entry.isIntersecting;
+  const watchWeather=watchScene(hero,on=>{
+    visible=on;
     refresh();
-  },{rootMargin:'180px'}).observe($('.hero'));
+  });
   document.addEventListener('visibilitychange',refresh);
   layer.addEventListener('contextrestored',refresh);
-  return refresh;
+  return ()=>{
+    refresh();
+    // Maximum depth, including the flake tips or splash beneath each bead.
+    watchWeather(Math.ceil((32+136*amount)*1.15*.83+7));
+  };
 }
 
 const AudioEngine=window.AudioContext || window.webkitAudioContext;
@@ -699,7 +731,7 @@ function landscape() {
   }
   // Register the otter's geometry read before parallax writes styles on
   // the same pointer event, avoiding a forced style update between them.
-  lakeOtter(scene,controls);
+  const showOtter=lakeOtter(scene,controls);
   hero.onpointermove = e => {
     if (e.pointerType!=='mouse' || !controls.motion.checked || drag) return;
     const dx = (e.clientX/innerWidth-.5)*2;
@@ -751,9 +783,10 @@ function landscape() {
   for (const layer of [$('#lights'),$('#stars')]) layer.addEventListener('contextrestored',paintSky);
   panel.onreset = () => { followSystem=true; sunX=sunY=undefined; requestAnimationFrame(update); };
   new ResizeObserver(update).observe(canvas);
-  new IntersectionObserver(([entry]) => {
-    scene.classList.toggle('offscreen',!entry.isIntersecting);
-  }).observe(canvas);
+  watchScene(scene,on=>{
+    scene.classList.toggle('offscreen',!on);
+    showOtter(on);
+  });
   update();
   // Sweep across the actual artwork. Rank a column by luminance so even
   // moonlit scenes have a low, middle and high voice of their own.
@@ -1624,7 +1657,15 @@ function racing() {
   const camera = $('.camera'), speed = $('.race select');
   let overhead = false;
   const {track,line,position,sample,at,count}=buildCircuit();
-  function map(ctx,t,index) {
+  // The circuit, grid and dashed racing line are fixed for the entire lap.
+  // Build this layer only when the overhead camera is first selected.
+  let circuit;
+  camera.closest('dialog').addEventListener('close',()=>{circuit=null;});
+  function drawCircuit() {
+    const layer=document.createElement('canvas');
+    layer.width=1280;layer.height=680;
+    const ctx=layer.getContext('2d');
+    ctx.scale(2,2);
     ctx.fillStyle='#132635';ctx.fillRect(0,0,640,340);
     for (let i=0;i<640;i+=24) {
       path(ctx,[[i,0],[i,340]],'#ffffff0e');
@@ -1636,6 +1677,15 @@ function racing() {
     ctx.setLineDash([4,5]); ctx.strokeStyle='#ffdcb29e';ctx.lineWidth=1.6;ctx.stroke(line);
     ctx.setLineDash([]);
     path(ctx,[[135,43],[135,89]],'#fff',6);
+    layer.oncontextrestored=()=>{
+      if(circuit!==layer) return;
+      circuit=null;
+      if(overhead) render();
+    };
+    return layer;
+  }
+  function map(ctx,t,index) {
+    ctx.drawImage(circuit ??= drawCircuit(),0,0,640,340);
     for (const [step,ink] of [[position(t*.94),'#87d8dc'],[index,'#ff6337']]) {
       const p=sample(step);
       for (let j=1;j<28;j++) {
@@ -4291,6 +4341,7 @@ function projectDrive() {
     paint.translate(160,75);
     formulaCar(paint,'#ff5722','#fff3cf');
     racer.replaceChildren(sprite);
+    racer.style.left=racer.style.top='0';
     work.append(racer);
     const {x,y,w,h}=track;
     // Hook left from the heading, take a hairpin around the racing cover,
@@ -4343,7 +4394,11 @@ function projectDrive() {
       const u=clamp(impact/.55),bounce=1-(1-u)**3;
       const retreat=size*.24*bounce;
       const cx=car.x-Math.cos(angle)*retreat,cy=car.y-Math.sin(angle)*retreat;
-      ctx.clearRect(-inset,0,width,height);
+      // Once the last smoke puff fades, only the car is still moving.
+      // Retire the full-page effects surface for the rest of the coast.
+      const smokeEnd=8*.066+1.1;
+      if(impact<smokeEnd) ctx.clearRect(-inset,0,width,height);
+      else if(canvas.isConnected) canvas.remove();
       if(impact>=0) {
         if(!glass.isConnected) {
           map.after(glass);
@@ -4355,7 +4410,7 @@ function projectDrive() {
         }
         const spread=clamp(impact/.24)**.48;
         glass.style.clipPath=`circle(${spread*85}% at 50% ${149/338*100}%)`;
-        renderImpact(ctx,debris,mx,my,impact,size);
+        if(impact<smokeEnd) renderImpact(ctx,debris,mx,my,impact,size);
       }
       if(distance>0 && impact<.44) {
         ctx.save();
@@ -4388,8 +4443,7 @@ function projectDrive() {
       const curve=(a,b,c,d)=>q**3*a+3*q*q*p*b+3*q*p*p*c+p**3*d;
       const tangent=(a,b,c,d)=>q*q*(b-a)+2*p*q*(c-b)+p*p*(d-c);
       const heading=Math.atan2(tangent(cy,ay,by,endY),tangent(cx,ax,bx,endX));
-      racer.style.left=`${curve(cx,ax,bx,endX)}px`;
-      racer.style.top=`${curve(cy,ay,by,endY)}px`;
+      racer.style.translate=`calc(${curve(cx,ax,bx,endX)}px - 50%) calc(${curve(cy,ay,by,endY)}px - 50%)`;
       racer.style.rotate=`${heading+(1-unfold)*Math.PI+.32*Math.sin(u*Math.PI)}rad`;
       racer.style.scale=1-(1-unfold)**3;
       if(unfold<1) disc(ctx,cx,cy,5+9*Math.sin(Math.PI*unfold),'#ff5722');
