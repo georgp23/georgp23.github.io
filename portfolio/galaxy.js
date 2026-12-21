@@ -1017,6 +1017,14 @@ function galaxyRenderer(canvas,points) {
     out vec3 colour;
     out float flare;
     void main() {
+      // Unlit stars add nothing. Clip them before projecting and shading
+      // their sprites during the exponential reveal.
+      float birth=fract(float(gl_VertexID)*.61803399);
+      if(reveal+.0005<=birth*.98) {
+        gl_Position=vec4(2.,2.,2.,1.);
+        gl_PointSize=1.;
+        return;
+      }
       float z=position.z;
       bool sky=z>=1.;
       float seed=position.x*4913.+position.y*1057.;
@@ -1049,7 +1057,6 @@ function galaxyRenderer(canvas,points) {
       float magnify=sky?1.:pow(zoom,.48)*mix(.72,1.31,smoothstep(300.,1120.,size));
       gl_PointSize=max(1.,density*radius*magnify);
       float twinkle=.96+.04*sin(time*1.2+seed);
-      float birth=fract(float(gl_VertexID)*.61803399);
       float ignition=smoothstep(birth*.98,birth+.0005,reveal+.0005);
       twinkle*=ignition*(1.+1.6*sin(ignition*3.14159));
       float fade=sky?1.:mix(.14,1.15,smoothstep(330.,1400.,size*zoom));
@@ -1086,6 +1093,49 @@ function galaxyRenderer(canvas,points) {
   const loc={};
   for(const name of ['viewport','origin','centre','size','zoom','time','density','dome','drag','reveal'])
     loc[name]=gl.getUniformLocation(program,name);
+  // At telescope magnifications most of the disc is outside the eyepiece.
+  // Group original vertex IDs by sky tile once. Additive blending allows
+  // tiles to draw in any order. The distant sky has its own projection.
+  const side=64,maxDiameter=42;
+  const tile=v=>Math.max(0,Math.min(side-1,Math.floor((v+.5)*side)));
+  let selection,indices,tiles,offsets;
+  function indexStars() {
+    const n=points.length/8;
+    indices=new Uint32Array(n);
+    tiles=new Uint32Array(n);
+    offsets=new Uint32Array(side*side+2);
+    for(let i=0;i<n;i++) {
+      // Keep unusually large flares (including the core) in the always-drawn
+      // bucket so they don't inflate the margin around every tile.
+      const always=points[i*8+2]>=1 || Math.abs(points[i*8+6])>maxDiameter;
+      const cell=always?0:1+tile(points[i*8+1])*side+tile(points[i*8]);
+      indices[i]=cell;
+      offsets[cell+1]++;
+    }
+    for(let i=1;i<offsets.length;i++) offsets[i]+=offsets[i-1];
+    const next=offsets.slice();
+    for(let i=0;i<n;i++) tiles[next[indices[i]]++]=i;
+    indices.set(tiles.subarray(0,offsets[1]));
+  }
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+  function visibleStars(x,y,rx,ry) {
+    if(selection && Math.abs(x-selection.x)+rx<=selection.rx &&
+       Math.abs(y-selection.y)+ry<=selection.ry &&
+       selection.rx<=3*rx && selection.ry<=3*ry) return selection.count;
+    if(!indices) indexStars();
+    rx*=1.25;ry*=1.25;
+    let count=offsets[1];
+    const left=tile(x-rx),right=tile(x+rx),bottom=tile(y+ry);
+    for(let row=tile(y-ry);row<=bottom;row++) {
+      const start=1+row*side;
+      const range=tiles.subarray(offsets[start+left],offsets[start+right+1]);
+      indices.set(range,count);
+      count+=range.length;
+    }
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices.subarray(0,count),gl.DYNAMIC_DRAW);
+    selection={x,y,rx,ry,count};
+    return count;
+  }
   function render({w,h,cx,cy,size,density},camera,dome,drag,time,reveal) {
     gl.viewport(0,0,canvas.width,canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1099,10 +1149,18 @@ function galaxyRenderer(canvas,points) {
     gl.uniform1f(loc.reveal,reveal);
     gl.uniform4fv(loc.dome,dome);
     gl.uniform2fv(loc.drag,drag);
-    gl.drawArrays(gl.POINTS,0,points.length/8);
+    if(camera.zoom>=5.5 && !dome[3] && reveal===1) {
+      const span=size*camera.zoom;
+      // Match the shader's maximum point magnification in CSS pixels.
+      const edge=1+maxDiameter*.5*1.31*camera.zoom**.48;
+      const count=visibleStars(camera.x+(w/2-cx)/span,camera.y+(h/2-cy)/span,
+        (w/2+edge)/span,(h/2+edge)/span);
+      gl.drawElements(gl.POINTS,count,gl.UNSIGNED_INT,0);
+    } else gl.drawArrays(gl.POINTS,0,points.length/8);
   }
   render.replace=next=>{
     points=next;
+    selection=indices=tiles=offsets=null;
     gl.bufferData(gl.ARRAY_BUFFER,points,gl.STATIC_DRAW);
   };
   return render;
