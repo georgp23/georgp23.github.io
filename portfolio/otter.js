@@ -1,56 +1,5 @@
 'use strict';
 
-function lakeDepth(h) {
-  return Math.min(h*.21,Math.max(72,h*.17));
-}
-
-// Print the lake into the foreground once per landscape redraw. Reflect
-// both mountain and pine layers in broken, progressively wider strips.
-function drawLake(ctx,terrain,w,h,dpr,colours,wide) {
-  const depth=lakeDepth(h),shore=h-depth,rnd=randomSource(337);
-  const start=wide?0:w*.29;
-  ctx.save();
-  const edge=x=>shore-depth*(.02+.012*Math.sin(x*.03)+.018*Math.sin(x*.012));
-  for(let x=start;x<w;x+=1.5) {
-    const y=edge(x);
-    ctx.fillStyle=colours[6];
-    ctx.fillRect(x,y,2,shore-y+2);
-    const size=depth*(.012+rnd()**3*.10)*(.7+.4*Math.cos(x*.041));
-    path(ctx,[[x,y+2],[x,y-size]],colours[6],1);
-    path(ctx,[[x,y+1],[x,y-size*.54]],colours[6],2.3);
-  }
-  const mirror=document.createElement('canvas');
-  mirror.width=terrain.width;
-  mirror.height=Math.ceil(depth*dpr);
-  const m=bitmap(mirror);
-  const sy=Math.round(shore*dpr);
-  for(const layer of [terrain,ctx.canvas]) {
-    m.drawImage(layer,0,sy-mirror.height,mirror.width,mirror.height,0,0,mirror.width,mirror.height);
-  }
-  const gradient=ctx.createLinearGradient(0,shore,0,h);
-  gradient.addColorStop(0,colours[3]);
-  gradient.addColorStop(.28,colours[2]);
-  gradient.addColorStop(.76,colours[5]);
-  gradient.addColorStop(1,colours[7]);
-  ctx.fillStyle=gradient;
-  ctx.fillRect(start,shore,w-start,depth);
-  for(let y=0;y<depth;y+=1) {
-    const t=y/depth,dx=(rnd()-.5)*(2+12*t)+Math.sin(y*.5)*2;
-    ctx.globalAlpha=.56-.4*t;
-    ctx.drawImage(mirror,start*dpr,Math.max(0,mirror.height-1-y*dpr),mirror.width-start*dpr,dpr,
-      start+dx,shore+y,w-start,1.1);
-  }
-  ctx.lineCap='round';
-  for(let i=0;i<(w-start)*depth/42;i++) {
-    const x=start+rnd()*(w-start),t=rnd(),y=shore+depth*t;
-    const shine=Math.abs(x/w-(wide?.52:.695))<rnd()*.075;
-    ctx.globalAlpha=(.12+rnd()*.44)*(shine?1:.75);
-    path(ctx,[[x,y],[x+(.3+t)*rnd()*32,y+(rnd()-.5)*.8]],
-      shine && i%3?'#ffe0ae':i%2?'#fffef3':colours[7],.35+rnd()*.86);
-  }
-  ctx.restore();
-}
-
 function lakeOtter(scene,controls) {
   const button=$('.otter',scene),canvas=$('canvas',button),ctx=canvas.getContext('2d');
   const root=document.documentElement;

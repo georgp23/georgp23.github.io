@@ -5,213 +5,6 @@ const all = (selector, root = document) => [...root.querySelectorAll(selector)];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const tau = 2 * Math.PI;
 
-// Keep the etched artwork in CPU-backed bitmaps. The browser composites the
-// finished layers; thousands of static strokes don't need GPU render targets.
-const bitmap = canvas => canvas.getContext('2d',{willReadFrequently:true});
-
-// The same seed keeps the ridgelines stable through resizes and weather changes.
-function randomSource(seed) {
-  return () => (seed = seed * 16807 % 2147483647) / 2147483647;
-}
-
-function path(ctx, points, color, width = 1) {
-  ctx.beginPath();
-  for (const [x, y] of points) ctx.lineTo(x, y);
-  ctx.lineWidth = width;
-  ctx.strokeStyle = color;
-  ctx.stroke();
-}
-
-function disc(ctx, x, y, radius, color) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(x, y, radius, 0, tau);
-  ctx.fill();
-}
-
-// A reusable, small print texture rather than a full-screen pixel pass.
-const paper = document.createElement('canvas');
-paper.width = paper.height = 180;
-const paperCtx = bitmap(paper);
-const grain = paperCtx.createImageData(180, 180);
-const grainRandom = randomSource(731);
-for (let i = 0; i < grain.data.length; i += 4) {
-  const tone = grainRandom() > .52 ? 255 : 0;
-  grain.data.set([tone, tone, tone, grainRandom() * 34], i);
-}
-paperCtx.putImageData(grain, 0, 0);
-
-function texture(ctx, alpha) {
-  ctx.save();
-  ctx.resetTransform();
-  ctx.globalAlpha = alpha;
-  ctx.globalCompositeOperation = 'source-atop';
-  ctx.fillStyle = ctx.createPattern(paper, 'repeat');
-  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  ctx.restore();
-}
-
-const palettes = {
-  Summer: ['#f8f7f2','#ff5722','#ccd3d2','#9fadb3','#748999','#435f73','#28475b','#162e41','#0f2232'],
-  Autumn: ['#f8f7f2','#f27923','#e6c7a9','#c99d7e','#af785e','#8c5341','#623e36','#432f31','#251f29'],
-  Winter: ['#f8f7f2','#f5ab83','#d9e3e8','#c7d4df','#adbdce','#818faa','#506780','#32495e','#1c2b43'],
-  Spring: ['#f8f7f2','#ff8052','#d2dfcc','#9ebdb0','#7faba2','#467f76','#2e615c','#214641','#102f33']
-};
-
-function drawScene(canvas, controls) {
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (!w || !h) return;
-  const dpr = Math.min(devicePixelRatio, 2, Math.sqrt(2300000 / (w * h)));
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  let ctx = bitmap(canvas);
-  ctx.scale(dpr, dpr);
-  const mobile = matchMedia('(max-width: 680px)').matches || document.body.classList.contains('immersed');
-  const left = mobile ? -.57 : 0;
-  const X = t => w * (left + t * (1 - left));
-  const W = X(1) - X(0);
-  const color = palettes[controls.season.value];
-  const elevation = Number(controls.height.value) / 100;
-  const rnd = randomSource(1927);
-  const noise = Array.from({length: 2048}, () => rnd() * 2 - 1);
-  function wave(x) {
-    const a = Math.floor(x), t = x - a;
-    return noise[a & 2047] + (noise[(a+1) & 2047] - noise[a & 2047]) * t*t*(3-2*t);
-  }
-  function rough(x) {
-    return wave(x)*.44 + wave(x*2.4)*.28 + wave(x*5.3)*.14 + wave(x*11)*.08 + wave(x*24)*.04 + wave(x*57)*.02;
-  }
-  // Survey grid and registration marks.
-  ctx.setLineDash([2,5]);
-  for (const v of [.49,.635,.78,.925]) path(ctx, [[X(v),0],[X(v),h]], '#20394e27', .7);
-  for (const v of [.15,.43,.71]) path(ctx, [[X(.4),v*h],[w,v*h]], '#20394e26', .7);
-  ctx.setLineDash([]);
-  for (const x of [.49,.635,.78,.925]) for (const y of [.15,.43,.71]) {
-    path(ctx, [[X(x)-4,y*h],[X(x)+4,y*h]], '#253b4e80', .9);
-    path(ctx, [[X(x),y*h-4],[X(x),y*h+4]], '#253b4e80', .9);
-  }
-  // Fine horizontal streaks break up the sun like ink on uncoated stock.
-  for (const [x,y,len] of [[.54,.366,.12],[.86,.244,.12],[.61,.407,.09],[.78,.352,.11],[.435,.53,.08],[.92,.305,.13]]) {
-    for (let j=0;j<26;j++) {
-      const offset = rnd()-.5;
-      const px = X(x + len * offset*.55);
-      const py = h*y + offset * h * .022;
-      path(ctx, [[px,py],[px+W*len*rnd(),py]], j%4 ? '#fffdf6ab' : '#868e9140', rnd()*.95+.2);
-    }
-  }
-
-  function pine(x, base, size, ink) {
-    ctx.fillStyle = ink;
-    ctx.beginPath();
-    ctx.moveTo(x,base-size);
-    for (const dir of [1,-1]) {
-      for (let i=1;i<=13;i++) {
-        const t = i/13;
-        ctx.lineTo(x+dir*(.07+rnd()*.14)*t*size, base-size*(1-t));
-        ctx.lineTo(x+dir*t*size*.035, base-size*(1-t+.08));
-      }
-      ctx.lineTo(x,base);
-      ctx.moveTo(x,base-size);
-    }
-    ctx.fill();
-  }
-
-  // Borrow the foreground bitmap until its own pass. Clipping thousands
-  // of strokes against a jagged ridge is much slower than clipping a
-  // single print of the completed etching.
-  const foreground = $('#forest');
-  foreground.width = canvas.width;
-  foreground.height = canvas.height;
-  const pen = bitmap(foreground);
-  pen.scale(dpr,dpr);
-  // Sample a mountain silhouette, then sweep etched contour lines down its face.
-  function ridge(layer, knots, amplitude, trees = 0) {
-    const count = Math.ceil(w / 1.4);
-    const heights = new Float32Array(count+1);
-    const ink = color[layer];
-    let segment = 1;
-    for (let i=0;i<=count;i++) {
-      const t = (i/count-left)/(1-left);
-      while (knots[segment][0] < t && segment < knots.length-1) segment++;
-      const [u,a] = knots[segment-1], [v,b] = knots[segment];
-      const base = a + (b-a) * (t-u)/(v-u);
-      const top = base + amplitude * rough(t*65+layer*44);
-      heights[i] = h * (1 - (1-top) * elevation);
-    }
-    ctx.beginPath();
-    ctx.moveTo(0,h);
-    heights.forEach((y,i) => ctx.lineTo(w*i/count,y));
-    ctx.lineTo(w,h);
-    ctx.closePath();
-    ctx.fillStyle = ink;
-    ctx.fill();
-    if (layer <= 6) {
-      ctx.save();
-      ctx.clip();
-      pen.clearRect(0,0,w+1,h+1);
-      const spacing = mobile ? 2.2 : 3.1;
-      const depth = Math.ceil(h*.48/spacing);
-      for (let row=0;row<depth;row++) {
-        const t = row / depth;
-        pen.beginPath();
-        for (let i=0;i<=count;i+=2) {
-          const x = i/count;
-          const shift = row * spacing * (.76 + .28 * wave(x*17 + layer) + .09*wave(x*49));
-          const y = heights[i] + shift + row * .15 * wave(i*.07 + t*4);
-          pen.lineTo(x*w - shift*.42, y);
-        }
-        pen.strokeStyle = `rgba(248,247,242,${(.48-.32*t)*(layer===4?1:.66)})`;
-        pen.lineWidth = .65 + rnd()*.55;
-        pen.stroke();
-      }
-      // Parallel cuts create illuminated and shadowed facets along steep slopes.
-      for (let i=0;i<count;i++) {
-        const x = w*i/count, y = heights[i];
-        if (y > h) continue;
-        const slope = (heights[Math.min(i+6,count)] - heights[Math.max(i-6,0)]) / 17;
-        const len = h * (.04 + rnd()*.18) * Math.min(1,Math.abs(slope));
-        const shade = slope < 0 ? '#fffaf099' : '#0b263855';
-        if (rnd() < .7) path(pen, [[x,y],[x-len*.52,y+len*.65],[x-len*.95,y+len]],shade,.4+rnd()*.85);
-      }
-      ctx.resetTransform();
-      ctx.drawImage(foreground,0,0);
-      ctx.restore();
-    }
-    if (trees) {
-      for (let i=0;i<count;i++) {
-        if (heights[i] > h+trees || rnd()>.66) continue;
-        const size = trees * (.13 + rnd()**3 * .9) * Math.min(1,h/620);
-        pine(w*i/count, heights[i]+size*.14, size, ink);
-      }
-    }
-  }
-  ridge(2, [[0,1],[.37,.69],[.48,.54],[.52,.56],[.607,.40],[.69,.49],[.82,.34],[.9,.4],[1,.29]], .048);
-  ridge(3, [[0,1],[.37,.76],[.495,.62],[.57,.51],[.6,.53],[.66,.43],[.71,.49],[.9,.39],[1,.46]], .046);
-  ridge(4, [[0,1.15],[.4,.84],[.57,.67],[.68,.5],[.726,.44],[.766,.34],[.785,.35],[.818,.263],[.853,.35],[.875,.38],[.9,.45],[.94,.43],[1,.51]], .064);
-  ridge(5, [[0,1.12],[.36,.94],[.46,.8],[.54,.715],[.64,.65],[.72,.56],[.78,.59],[.88,.47],[.94,.51],[1,.375]], .045, 9);
-  ridge(6, [[0,1.22],[.4,.97],[.52,.9],[.59,.78],[.69,.71],[.78,.655],[.89,.69],[1,.52]], .026, 19);
-  finishLayer(ctx);
-  ctx = pen;
-  ctx.clearRect(0,0,w+1,h+1);
-  ridge(7, [[0,1.18],[.32,1.04],[.47,.96],[.57,.915],[.67,.85],[.77,.78],[.87,.735],[1,.64]], .022, 38);
-  drawLake(ctx,canvas,w,h,dpr,color,mobile);
-  ridge(8, [[0,1.2],[.6,1.17],[.72,1.13],[.765,1.02],[.82,.92],[.91,.81],[1,.725]], .015, 94);
-  finishLayer(ctx);
-  function finishLayer(layer) {
-    texture(layer,.95);
-    if (mobile) return;
-    const offset = Math.max(0, Math.min(.14, (1300-w)/3500));
-    const fade = layer.createLinearGradient(X(.29+offset),h,X(.59+offset*.65),h*.78);
-    fade.addColorStop(0,'#0000');
-    fade.addColorStop(.38,'#0002');
-    fade.addColorStop(.76,'#000c');
-    fade.addColorStop(1,'#000');
-    layer.globalCompositeOperation = 'destination-in';
-    layer.fillStyle = fade;
-    layer.fillRect(0,0,w,h);
-  }
-}
-
 function paintSky() {
   const stars = $('#stars'), lights = $('#lights');
   const rnd = randomSource(784);
@@ -641,9 +434,68 @@ function drawFlock(flock,controls) {
   return sync;
 }
 
+// Keep the previous picture visible while the next pair of layers is etched.
+// A resize or slider drag can replace the pending job, never build up a queue.
+function landscapePrinter(canvas,controls) {
+  const forest=$('#forest');
+  let worker,submitted,pending,idle;
+  let supported=typeof Worker!=='undefined' && typeof OffscreenCanvas!=='undefined'
+    && 'transferToImageBitmap' in OffscreenCanvas.prototype;
+  function release() {
+    worker?.terminate();
+    worker=null;
+  }
+  function fallback() {
+    release();
+    submitted=null;
+    supported=false;
+    drawScene(canvas,forest,pending);
+  }
+  function print() {
+    clearTimeout(idle);
+    if(!worker) {
+      try { worker=new Worker('terrain.js'); }
+      catch { return fallback(); }
+      worker.onerror=fallback;
+      worker.onmessageerror=fallback;
+      worker.onmessage=({data:layers})=>{
+        for(const [i,target] of [canvas,forest].entries()) {
+          const image=layers[i];
+          target.width=image.width;
+          target.height=image.height;
+          bitmap(target).drawImage(image,0,0);
+          image.close();
+        }
+        if(pending!==submitted) print();
+        else {
+          submitted=null;
+          idle=setTimeout(release,5000);
+        }
+      };
+    }
+    submitted=pending;
+    worker.postMessage(submitted);
+  }
+  return (force=false)=>{
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!w || !h) return;
+    const next={w,h,dpr:Math.min(devicePixelRatio,2,Math.sqrt(2300000/(w*h))),
+      mobile:matchMedia('(max-width: 680px)').matches || document.body.classList.contains('immersed'),
+      season:controls.season.value,elevation:Number(controls.height.value)/100};
+    if(!force && pending && Object.keys(next).every(k=>next[k]===pending[k])) return;
+    // Print the first view locally so the opening animation never waits
+    // for a worker to start. Subsequent prints can overlap interaction.
+    const first=!pending;
+    pending=next;
+    if(first || !supported) drawScene(canvas,forest,pending);
+    else if(!submitted) print();
+  };
+}
+
 function landscape() {
   const canvas = $('#terrain'), panel = $('#settings'), toggle = $('.scene-toggle');
   const controls = panel.elements;
+  const printLandscape=landscapePrinter(canvas,controls);
   const systemNight = matchMedia('(prefers-color-scheme: dark)');
   const season = ['Winter','Spring','Summer','Autumn'][Math.floor((new Date().getMonth()+1)%12/3)];
   for (const option of controls.season.options) option.defaultSelected = option.value===season;
@@ -760,7 +612,7 @@ function landscape() {
     if(name==='wind' || !name) refreshFlock();
     if (name && !['height','season'].includes(name)) return;
     clearTimeout(timer);
-    timer = setTimeout(() => drawScene(canvas, controls), 45);
+    timer = setTimeout(()=>printLandscape(event?.type==='contextrestored'),45);
   }
   function expand(open) {
     panel.hidden = !open;
