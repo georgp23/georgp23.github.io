@@ -690,20 +690,36 @@ function credentialGalaxy(section,dot) {
 // A seeded, three-dimensional point catalogue. Coordinates are in disc
 // diameters; every star retains its position and colour across magnifications.
 function galaxyCatalogue(variant=0) {
-  const random=randomSource(72694),data=[];
+  const random=randomSource(72694);
+  // Write directly into the renderer's eight-float vertex format. The
+  // tilted Milky Way has ~343k points; leave room for other catalogues.
+  let data=new Float32Array((variant>=8?350000:260000)*8),used=0;
   const normal=()=>Math.sqrt(-2*Math.log(random()))*Math.cos(tau*random());
   const ice=[.64,.78,1],blue=[.39,.57,.99],white=[1,.96,.87],gold=[1,.72,.46];
   const rose=[1,.36,.4];
   const views=[{name:'Spiral galaxy',x:0,y:0,zoom:1}];
   function point(x,y,z,color,r,light) {
-    data.push(x,y,z,...color,r,light);
+    if(used===data.length) {
+      const larger=new Float32Array(data.length+65536*8);
+      larger.set(data);
+      data=larger;
+    }
+    data[used++]=x;
+    data[used++]=y;
+    data[used++]=z;
+    data[used++]=color[0];
+    data[used++]=color[1];
+    data[used++]=color[2];
+    data[used++]=r;
+    data[used++]=light;
   }
   function project(x,y,z=0) {
     return [.84*x+.54*y*.64,-.54*x+.84*y*.64,z];
   }
   function star(x,y,z,color,b=1) {
     const bright=random()**12;
-    point(...project(x,y,z),color,.94+random()*.72+bright*1.12,b*(.18+random()*.31+bright*.51));
+    const [u,v]=project(x,y,z);
+    point(u,v,z,color,.94+random()*.72+bright*1.12,b*(.18+random()*.31+bright*.51));
   }
   // Distant field, luminous foreground stars and diffraction spikes.
   for(let i=0;i<16000;i++) {
@@ -748,7 +764,7 @@ function galaxyCatalogue(variant=0) {
       stream(x+r*Math.cos(a),y+r*Math.sin(a),random()<.6?color:ice,variant>=8?.19:.46,j%9===0);
     }
   });
-  return {points:new Float32Array(data),views};
+  return {points:data.subarray(0,used),views};
 }
 
 function originalGalaxy({random,normal,noise,point,project,stream,star,spiral,white,gold,ice,rose,blue}) {
@@ -1095,32 +1111,71 @@ function galaxyRenderer(canvas,points) {
 // Use a smaller sample of the same catalogue on devices without WebGL.
 function simpleStars(canvas,points) {
   const ctx=canvas.getContext('2d',{alpha:false});
-  function render({w,h,cx,cy,size,density},camera,dome,drag,time,reveal) {
-    ctx.setTransform(density,0,0,density,0,0);
-    ctx.globalCompositeOperation='source-over';
-    ctx.fillStyle='black';ctx.fillRect(0,0,w,h);
-    ctx.globalCompositeOperation='lighter';
+  let indices,image,previous;
+  function prepare() {
+    const visible=[];
     for(let i=0;i<points.length;i+=8) {
-      if((i/8*.61803399)%1>reveal) continue;
-      const sky=points[i+2]>=1,flare=Math.abs(points[i+6])>8,fixed=points[i+6]<0;
-      if(!flare && i%40) continue;
-      let x=sky?w/2+points[i]*Math.max(w,h)*.65:cx+(points[i]-camera.x)*size*camera.zoom;
-      let y=sky?h/2+points[i+1]*Math.max(w,h)*.65:cy+(points[i+1]-camera.y)*size*camera.zoom;
+      if(i%40===0 || Math.abs(points[i+6])>8) visible.push(i);
+    }
+    indices=new Uint32Array(visible);
+    previous=null;
+  }
+  prepare();
+  function render(layout,camera,dome,drag,time,reveal) {
+    // Unlike the WebGL shader the fallback has no time-dependent twinkle.
+    // Leave the last frame on the canvas while the telescope moves over it.
+    const state=[layout,camera.x,camera.y,camera.zoom,reveal];
+    if(dome[3]) state.push(...dome,...drag);
+    if(previous?.length===state.length && state.every((v,i)=>v===previous[i])) return;
+    const {w,h,cx,cy,size,density}=layout;
+    const {width,height}=canvas;
+    if(!width || !height) return;
+    if(image?.width!==width || image.height!==height) image=ctx.createImageData(width,height);
+    const pixels=image.data;
+    pixels.fill(0);
+    const skyScale=Math.max(w,h)*.65,scale=size*camera.zoom,radius2=dome[2]**2;
+    for(let j=0;j<indices.length;j++) {
+      const i=indices[j];
+      if(reveal<1 && (i/8*.61803399)%1>reveal) continue;
+      const sky=points[i+2]>=1;
+      let x=sky?w/2+points[i]*skyScale:cx+(points[i]-camera.x)*scale;
+      let y=sky?h/2+points[i+1]*skyScale:cy+(points[i+1]-camera.y)*scale;
       if(x<0 || x>w || y<0 || y>h) continue;
       const dx=x-dome[0],dy=y-dome[1],d2=dx*dx+dy*dy;
       let shade=1;
-      if(dome[3] && !fixed && d2<9*dome[2]**2) {
-        const q=d2/dome[2]**2,wrap=(1-q/9)**2,lift=wrap/(1+.55*q+.38*q*q);
+      if(dome[3] && points[i+6]>0 && d2<9*radius2) {
+        const q=d2/radius2,wrap=(1-q/9)**2,lift=wrap/(1+.55*q+.38*q*q);
         const stretch=.79*lift-.24*wrap;
         x+=dome[3]*(dx*stretch+drag[0]*wrap);
         y+=dome[3]*(dy*stretch-.38*dome[2]*lift+drag[1]*wrap);
         shade+=dome[3]*lift*(.34-(dx+1.32*dy)/dome[2]);
       }
-      const r=flare?3:points[i+6]*1.2;
-      ctx.fillStyle=`rgba(${points[i+3]*255},${points[i+4]*255},${points[i+5]*255},${points[i+7]*shade})`;
-      ctx.fillRect(x,y,r,r);
+      // Accumulate the old 'lighter' rectangles directly. Fractional pixel
+      // coverage keeps small stars smooth when panning, without parsing a
+      // CSS colour and issuing a canvas draw for every single star.
+      const light=255*Math.min(1,Math.max(0,points[i+7]*shade));
+      const red=Math.round(points[i+3]*light),green=Math.round(points[i+4]*light),blue=Math.round(points[i+5]*light);
+      if(!(red || green || blue)) continue;
+      const r=(Math.abs(points[i+6])>8?3:points[i+6]*1.2)*density;
+      x*=density;y*=density;
+      const right=Math.min(width,x+r),bottom=Math.min(height,y+r);
+      const left=Math.max(0,Math.floor(x));
+      for(let py=Math.max(0,Math.floor(y));py<bottom;py++) {
+        const row=Math.min(py+1,bottom)-Math.max(py,y);
+        for(let px=left;px<right;px++) {
+          const amount=row*(Math.min(px+1,right)-Math.max(px,x));
+          const k=(py*width+px)*4;
+          pixels[k]+=red*amount;
+          pixels[k+1]+=green*amount;
+          pixels[k+2]+=blue*amount;
+          pixels[k+3]=255;
+        }
+      }
     }
+    ctx.putImageData(image,0,0);
+    previous=state;
   }
-  render.replace=next=>{points=next;};
+  render.replace=next=>{points=next;prepare();};
+  canvas.addEventListener('contextrestored',()=>{previous=null;});
   return render;
 }

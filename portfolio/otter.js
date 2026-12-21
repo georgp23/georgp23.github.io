@@ -65,6 +65,7 @@ function lakeOtter(scene,controls) {
   let diving=false,clicked=false,pebble=1,turn=0,look=0,tilt=0,near=false,stopSound;
   const reflection=document.createElement('canvas');
   const mirror=reflection.getContext('2d');
+  const coat=otterCoat();
   let roll=0,swim=0,side=1,gaze=0,nod=0;
   const still=()=>!controls.motion.checked;
   const paused=()=>!visible || document.hidden;
@@ -192,7 +193,7 @@ function lakeOtter(scene,controls) {
     // Scale the illustration, not the keyboard/touch target.
     const offset=Math.max(13*size,py+26-h);
     button.style.transform=`translate3d(${px-43}px,${py-26-offset}px,0)`;
-    button.style.setProperty('--body-x',`${-side*(roll*55+swim*35)*size}px`);
+    button.style.setProperty('--body-x',`${Math.round(-side*(roll*55+swim*35)*size)}px`);
     button.style.pointerEvents=drop>.9?'none':'';
     ctx.clearRect(0,0,360,158);
     ctx.save();
@@ -200,7 +201,7 @@ function lakeOtter(scene,controls) {
     ctx.scale(perspective(z),perspective(z));
     const origin=(from-x)*(right-left)/size;
     const originY=(depthFrom-z)*range/size;
-    otterFrame(ctx,mirror,{time,side,swim,roll,drop,splash,crossing,bob,look,nod,tilt,pebble,idle,origin,originY});
+    otterFrame(ctx,mirror,{time,side,swim,roll,drop,splash,crossing,bob,look,nod,tilt,pebble,idle,origin,originY},coat);
     ctx.restore();
   }
   function loop(now) {
@@ -228,9 +229,30 @@ function lakeOtter(scene,controls) {
   resize();
 }
 
+// Only the head's pose changes. Print its shading and 35 guard hairs once
+// at the highest display scale, behind the independently animated face.
+function otterCoat() {
+  const canvas=document.createElement('canvas');
+  canvas.width=56*4;canvas.height=42*4;
+  const c=bitmap(canvas);
+  c.setTransform(4,0,0,4,28*4,21*4);
+  c.lineCap=c.lineJoin='round';
+  const head=new Path2D('M-26 3 C-26-11-15-19 0-19 C15-19 26-11 26 3 C26 13 14 19 0 19 C-14 19-26 13-26 3Z');
+  const coat=c.createLinearGradient(0,-19,0,18);
+  ['#b68355','#795037','#4a3028','#34252a'].forEach((color,i)=>coat.addColorStop(i/3,color));
+  c.fillStyle=coat;c.fill(head);
+  c.lineWidth=1.1;c.strokeStyle='#201d24';c.stroke(head);
+  c.strokeStyle='#e2b382';c.stroke(new Path2D('M-20 -10 Q-11 -20 5 -17 M9 -16 L14 -14'));
+  for(let j=0;j<35;j++) {
+    const x=Math.sin(j*19)*20,y=-15+(j*7%14)+x*x*.019+(j%5);
+    path(c,[[x,y],[x+x*.12,y+1.8]],j%3?'#e9be823f':'#361c2145',.8);
+  }
+  return canvas;
+}
+
 // Local coordinates: waterline at y=0, nose near x=0. The far end of the
 // body swings under the surface as the otter turns to swim the other way.
-function otterFrame(c,mirror,{time,side,swim,roll,drop,splash,crossing,bob,look,nod,tilt,pebble,idle,origin,originY}) {
+function otterFrame(c,mirror,{time,side,swim,roll,drop,splash,crossing,bob,look,nod,tilt,pebble,idle,origin,originY},coat) {
   const sin=Math.sin,cos=Math.cos;
   const ink='#201d24',cream='#f6ddb0',white='#fff9df',fur='#60402f';
   const wet='#d6faff';
@@ -321,14 +343,7 @@ function otterFrame(c,mirror,{time,side,swim,roll,drop,splash,crossing,bob,look,
       oval(s*22-4*look,-8,6.1,6.6,'#986745',0,ink);
       oval(s*22-4*look,-7,3.8,4.7,'#38232a');
     }
-    shape('M-26 3 C-26-11-15-19 0-19 C15-19 26-11 26 3 C26 13 14 19 0 19 C-14 19-26 13-26 3Z',
-      shade(-19,37,'#b68355','#795037','#4a3028','#34252a'));
-    line('M-20 -10 Q-11 -20 5 -17 M9 -16 L14 -14','#e2b382',1.1);
-    // Broken guard-hair highlights keep the coat legible at small sizes.
-    for(let j=0;j<35;j++) {
-      const x=sin(j*19)*20,y=-15+(j*7%14)+x*x*.019+(j%5);
-      path(c,[[x,y],[x+x*.12,y+1.8]],j%3?'#e9be823f':'#361c2145',.8);
-    }
+    c.drawImage(coat,-28,-21,56,42);
     c.translate(look*7,nod*2.6);
     const blink=!idle && (time%4.17>4.02 || time%7.91>7.79 || dive>.5);
     for(const s of [-1,1]) {

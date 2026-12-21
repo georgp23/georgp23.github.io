@@ -116,6 +116,14 @@ function drawScene(canvas, controls) {
     ctx.fill();
   }
 
+  // Borrow the foreground bitmap until its own pass. Clipping thousands
+  // of strokes against a jagged ridge is much slower than clipping a
+  // single print of the completed etching.
+  const foreground = $('#forest');
+  foreground.width = canvas.width;
+  foreground.height = canvas.height;
+  const pen = bitmap(foreground);
+  pen.scale(dpr,dpr);
   // Sample a mountain silhouette, then sweep etched contour lines down its face.
   function ridge(layer, knots, amplitude, trees = 0) {
     const count = Math.ceil(w / 1.4);
@@ -140,20 +148,21 @@ function drawScene(canvas, controls) {
     if (layer <= 6) {
       ctx.save();
       ctx.clip();
+      pen.clearRect(0,0,w+1,h+1);
       const spacing = mobile ? 2.2 : 3.1;
       const depth = Math.ceil(h*.48/spacing);
       for (let row=0;row<depth;row++) {
         const t = row / depth;
-        ctx.beginPath();
+        pen.beginPath();
         for (let i=0;i<=count;i+=2) {
           const x = i/count;
           const shift = row * spacing * (.76 + .28 * wave(x*17 + layer) + .09*wave(x*49));
           const y = heights[i] + shift + row * .15 * wave(i*.07 + t*4);
-          ctx.lineTo(x*w - shift*.42, y);
+          pen.lineTo(x*w - shift*.42, y);
         }
-        ctx.strokeStyle = `rgba(248,247,242,${(.48-.32*t)*(layer===4?1:.66)})`;
-        ctx.lineWidth = .65 + rnd()*.55;
-        ctx.stroke();
+        pen.strokeStyle = `rgba(248,247,242,${(.48-.32*t)*(layer===4?1:.66)})`;
+        pen.lineWidth = .65 + rnd()*.55;
+        pen.stroke();
       }
       // Parallel cuts create illuminated and shadowed facets along steep slopes.
       for (let i=0;i<count;i++) {
@@ -162,8 +171,10 @@ function drawScene(canvas, controls) {
         const slope = (heights[Math.min(i+6,count)] - heights[Math.max(i-6,0)]) / 17;
         const len = h * (.04 + rnd()*.18) * Math.min(1,Math.abs(slope));
         const shade = slope < 0 ? '#fffaf099' : '#0b263855';
-        if (rnd() < .7) path(ctx, [[x,y],[x-len*.52,y+len*.65],[x-len*.95,y+len]],shade,.4+rnd()*.85);
+        if (rnd() < .7) path(pen, [[x,y],[x-len*.52,y+len*.65],[x-len*.95,y+len]],shade,.4+rnd()*.85);
       }
+      ctx.resetTransform();
+      ctx.drawImage(foreground,0,0);
       ctx.restore();
     }
     if (trees) {
@@ -180,11 +191,8 @@ function drawScene(canvas, controls) {
   ridge(5, [[0,1.12],[.36,.94],[.46,.8],[.54,.715],[.64,.65],[.72,.56],[.78,.59],[.88,.47],[.94,.51],[1,.375]], .045, 9);
   ridge(6, [[0,1.22],[.4,.97],[.52,.9],[.59,.78],[.69,.71],[.78,.655],[.89,.69],[1,.52]], .026, 19);
   finishLayer(ctx);
-  const foreground = $('#forest');
-  foreground.width = canvas.width;
-  foreground.height = canvas.height;
-  ctx = bitmap(foreground);
-  ctx.scale(dpr,dpr);
+  ctx = pen;
+  ctx.clearRect(0,0,w+1,h+1);
   ridge(7, [[0,1.18],[.32,1.04],[.47,.96],[.57,.915],[.67,.85],[.77,.78],[.87,.735],[1,.64]], .022, 38);
   drawLake(ctx,canvas,w,h,dpr,color,mobile);
   ridge(8, [[0,1.2],[.6,1.17],[.72,1.13],[.765,1.02],[.82,.92],[.91,.81],[1,.725]], .015, 94);
@@ -239,6 +247,13 @@ function paintSky() {
 // scene stays covered. The lower edge catches rain and sheds larger droplets.
 function weather(controls) {
   const layer=$('.weather'), ctx=layer.getContext('2d');
+  // Print the soft rim and white centre once. Each particle keeps its
+  // own size, wind, opacity and position without tracing two new arcs.
+  const flake=document.createElement('canvas');
+  flake.width=flake.height=12;
+  const crystal=bitmap(flake);
+  disc(crystal,6,6,6,'#a3c2db99');
+  disc(crystal,6,6,4.5,'#fff');
   const rnd=randomSource(484);
   const particles=Array.from({length:1250},()=>({
     x:rnd(), y:rnd(), size:.45+.7*rnd(), phase:rnd()*tau
@@ -263,8 +278,7 @@ function weather(controls) {
       const fade=wide?1:Math.max(.13,Math.min(1,w<=680?(y-h+Math.min(.79*w,435))/(w*.32):(x/w-.3)*3));
       ctx.globalAlpha=fade*r*(snow ? .86 : .61);
       if (snow) {
-        disc(ctx,x,y,3*r,'#a3c2db99');
-        disc(ctx,x,y,2.25*r,'#fff');
+        ctx.drawImage(flake,x-3*r,y-3*r,6*r,6*r);
       } else {
         const len=23*r;
         path(ctx,[[x,y],[x-wind*.58*len,y+len]],i%3?ink:'#d0eeff',1.45*r);
@@ -513,6 +527,88 @@ function landscapeDrums() {
   };
 }
 
+// Keep the flock's slow glide on the compositor, but draw all seven
+// silhouettes together instead of animating each SVG limb in the DOM.
+function drawFlock(flock,controls) {
+  const template=$('template',flock);
+  const [far,body,near]=all('path',template.content).map(el=>new Path2D(el.getAttribute('d')));
+  const canvas=document.createElement('canvas'),ctx=bitmap(canvas);
+  flock.replaceChildren(canvas);
+  const birds=[[2,45,-9],[33,8,12],[46,78,5],[67,32,-14],[84,54,8],[18,99,-5],[100,21,14]];
+  const ease=t=>.5-.5*Math.cos(Math.PI*t);
+  function wing(t) {
+    if(t<.48) return .66;
+    if(t<.6) return .66+.42*ease((t-.48)/.12);
+    if(t<.84) return 1.08-1.62*ease((t-.6)/.12);
+    return 1.08-.42*ease((t-.84)/.16);
+  }
+  let w,h,size,frame,glide,ink,duration;
+  function paint() {
+    const time=(glide?.currentTime??0)/1000;
+    ctx.clearRect(-16,-26,w+76,h+70);
+    ctx.fillStyle=ink;
+    birds.forEach(([x,y,bank],i)=>{
+      const soar=ease((time+1.3*i)/4.8);
+      const beat=time+.39*i,period=1.45+(i*7%5)*.16;
+      // Bank at each end of the glide and turn the body through a
+      // foreshortened silhouette without flipping the spread wings.
+      const leg=Math.max(0,(time-(i-3)*.05)/duration-.04)%2;
+      const turn=Math.max(0,(leg%1-.92)/.08);
+      const roll=Math.sin(turn*Math.PI);
+      const scale=size/80*(1-i*.078);
+      ctx.save();
+      ctx.translate(w*x/100+size*(.5+.08*soar),h*y/100+size*.65*(.5-.24*soar));
+      ctx.scale(scale,scale);
+      ctx.rotate((bank+9*soar)*Math.PI/180);
+      ctx.translate(0,2);
+      ctx.rotate((leg<1?-1:1)*roll*roll*23*Math.PI/180);
+      ctx.save();
+      ctx.scale(1,wing((beat+.04)/period%1));
+      ctx.translate(-40,-28);
+      ctx.globalAlpha=.88;
+      ctx.fill(far);
+      ctx.restore();
+      ctx.save();
+      ctx.rotate(-148*(leg<1?ease(turn):1-ease(turn))*Math.PI/180);
+      ctx.scale(1-.4*roll*roll,1);
+      ctx.translate(-40,-28);
+      ctx.fill(body);
+      ctx.restore();
+      ctx.scale(1,wing(beat/period%1));
+      ctx.translate(-40,-28);
+      ctx.fill(near);
+      ctx.restore();
+    });
+  }
+  function flockFrame() {
+    paint();
+    frame=requestAnimationFrame(flockFrame);
+  }
+  function sync() {
+    cancelAnimationFrame(frame);
+    if(!w || document.hidden || flock.parentElement.classList.contains('offscreen')) return;
+    glide=flock.getAnimations()[0];
+    duration=glide?.effect.getTiming().duration/1000 || 14;
+    ink=getComputedStyle(flock).getPropertyValue('--ink').trim();
+    paint();
+    if(controls.motion.checked) frame=requestAnimationFrame(flockFrame);
+  }
+  new ResizeObserver(([entry])=>{
+    ({width:w,height:h}=entry.contentRect);
+    size=Math.max(21,Math.min(40,w*.26));
+    const dpr=Math.min(devicePixelRatio,2.5);
+    canvas.width=Math.ceil((w+76)*dpr);
+    canvas.height=Math.ceil((h+70)*dpr);
+    ctx.setTransform(dpr,0,0,dpr,16*dpr,26*dpr);
+    sync();
+  }).observe(flock);
+  const motion=new MutationObserver(sync);
+  for(const node of [flock.parentElement,document.documentElement])
+    motion.observe(node,{attributes:true,attributeFilter:['class']});
+  document.addEventListener('visibilitychange',sync);
+  return sync;
+}
+
 function landscape() {
   const canvas = $('#terrain'), panel = $('#settings'), toggle = $('.scene-toggle');
   const controls = panel.elements;
@@ -531,16 +627,7 @@ function landscape() {
   const root = document.documentElement;
   controls.motion.defaultChecked = !reduced.matches;
   let timer, skyReady = false, sunX, sunY, drag, moved = false;
-  const flock=$('.birds'),silhouette=$('template',flock).content.firstElementChild;
-  for (let i=0;i<7;i++) {
-    const bird=silhouette.cloneNode(true);
-    bird.style.setProperty('--i',i);
-    bird.style.setProperty('--bank',`${[-9,12,5,-14,8,-5,14][i]}deg`);
-    bird.style.setProperty('--flap',`${1.45+(i*7%5)*.16}s`);
-    bird.style.left = `${[2,33,46,67,84,18,100][i]}%`;
-    bird.style.top = `${[45,8,78,32,54,99,21][i]}%`;
-    flock.append(bird);
-  }
+  const refreshFlock=drawFlock($('.birds'),controls);
   function dayNight(night) {
     controls.night.checked = night;
     if (night && !skyReady) { paintSky(); skyReady = true; }
@@ -601,17 +688,22 @@ function landscape() {
     full.focus({preventScroll:true});
   }
   full.onclick = () => immerse(!document.body.classList.contains('immersed'));
+  // Only the three moving planes need pointer coordinates. Inheriting
+  // these from the scene invalidates the whole animated flock as well.
+  const planes=[canvas,$('#forest'),$('.cable')];
+  function parallax(x,y) {
+    for(const plane of planes) {
+      plane.style.setProperty('--dx',`${x}px`);
+      plane.style.setProperty('--dy',`${y}px`);
+    }
+  }
   hero.onpointermove = e => {
     if (e.pointerType!=='mouse' || !controls.motion.checked || drag) return;
     const dx = (e.clientX/innerWidth-.5)*2;
     const dy = e.clientY/innerHeight-.5;
-    scene.style.setProperty('--dx',`${dx*12}px`);
-    scene.style.setProperty('--dy',`${dy*14}px`);
+    parallax(dx*12,dy*14);
   };
-  hero.onpointerleave = () => {
-    scene.style.setProperty('--dx','0px');
-    scene.style.setProperty('--dy','0px');
-  };
+  hero.onpointerleave = () => parallax(0,0);
   const sample=landscapeSampler(scene),drum=landscapeDrums();
   scene.addEventListener('click', e => {
     if (e.target.closest('button')) return;
@@ -631,6 +723,7 @@ function landscape() {
     positionSun();
     if (['rain','wind','season','motion'].includes(name)) refreshWeather();
     scene.style.setProperty('--duration', `${45/(1+controls.wind.value/12)}s`);
+    if(name==='wind' || !name) refreshFlock();
     if (name && !['height','season'].includes(name)) return;
     clearTimeout(timer);
     timer = setTimeout(() => drawScene(canvas, controls), 45);
@@ -824,14 +917,14 @@ function cableRide(immerse) {
   const clamp=v=>Math.min(1,Math.max(0,v));
   const ease=v=>v*v*(3-2*v);
   const observer=new ResizeObserver(()=>{if(parked) dock();});
-  function track(u) {
-    // The original wire is a quadratic Bézier, with the tower at u=0.
-    const point=new DOMPoint(600*u,125*(1-u)**2+216*(1-u)*u).matrixTransform(wire.getScreenCTM());
-    const box=work.getBoundingClientRect();
-    return {x:point.x-box.left,y:point.y-box.top};
-  }
   function anchors() {
-    const a=track(0),box=work.getBoundingClientRect(),l=letter.getBoundingClientRect();
+    // Share one geometry snapshot across all samples of the quadratic wire.
+    const matrix=wire.getScreenCTM(),box=work.getBoundingClientRect(),l=letter.getBoundingClientRect();
+    function track(u) {
+      const point=new DOMPoint(600*u,125*(1-u)**2+216*(1-u)*u).matrixTransform(matrix);
+      return {x:point.x-box.left,y:point.y-box.top};
+    }
+    const a=track(0);
     const x=l.left+l.width*.62-box.left,top=l.top+l.height*.19-box.top;
     // Extend the ascender into a short support, leaving the word readable.
     const y=top-car.offsetHeight-4;
@@ -839,7 +932,7 @@ function cableRide(immerse) {
     line.setAttribute('d',`M${a.x} ${a.y} Q${(a.x+x)/2} ${(a.y+y)/2+sag} ${x} ${y}`);
     mast.setAttribute('d',`M${x} ${y}V${top}m-6 0h12`);
     brake.setAttribute('cx',x);brake.setAttribute('cy',y);
-    return {a,x,y,sag};
+    return {a,x,y,sag,track};
   }
   function place(x,y,angle,heat) {
     car.style.left=`${x}px`;
@@ -998,7 +1091,8 @@ function cableRide(immerse) {
     if(car.classList.contains('riding')) return reset();
     if(document.body.classList.contains('immersed')) immerse(false);
     home.style.transform=getComputedStyle(home).transform;
-    const u=car.offsetLeft/home.offsetWidth;
+    const cable=home.getBoundingClientRect(),cab=car.getBoundingClientRect();
+    const u=(cab.left+cab.width/2-cable.left)/cable.width;
     rideTime=car.getAnimations().find(a=>a.animationName==='ride')?.currentTime ?? 0;
     car.classList.add('riding');
     car.setAttribute('aria-label','Return cable car to the mountain');
@@ -1010,10 +1104,10 @@ function cableRide(immerse) {
     // Integrate travel time over short lengths of cable. Steeper segments
     // have a higher target speed; inertia smooths the change at the tower.
     const initial=anchors(),start=performance.now();
-    let prev=track(u),velocity=85,segment=1;
+    let prev=initial.track(u),velocity=85,segment=1;
     const samples=[{t:0,heat:0,velocity,x:prev.x}];
     for(let i=1;i<=120;i++) {
-      const s=(i-60)/60,{a,x,y,sag}=initial;
+      const s=(i-60)/60,{a,x,y,sag,track}=initial;
       const next=s<0?track(-s*u):{x:a.x+(x-a.x)*s,y:a.y+(y-a.y)*s+2*sag*s*(1-s)};
       const dy=next.y-prev.y,length=Math.hypot(next.x-prev.x,dy);
       const slope=Math.asin(clamp(dy/(length || 1)))/(Math.PI/2);
@@ -1036,7 +1130,7 @@ function cableRide(immerse) {
       const f=clamp((t-from.t)/(to.t-from.t || 1));
       const progress=(segment-1+f)/60,impact=t-arrival;
       const p=clamp(progress),s=clamp(progress-1);
-      const {a,x,y,sag}=anchors();
+      const {a,x,y,sag,track}=anchors();
       if(follow && impact<.4) {
         const scroll=.24*ease(p)+.76*ease(s);
         window.scrollTo({top:scrollStart+distance*scroll,behavior:'instant'});
@@ -1426,20 +1520,56 @@ function raceBackdrop() {
   return layer;
 }
 
+// Walk the Béziers once, then interpolate successive distances in order.
+// SVG getPointAtLength would walk the path again for every sample.
+function drivingRoute(x,y,segments) {
+  const track=new Path2D();
+  track.moveTo(x,y);
+  let length=0;
+  const points=[{x,y,length}];
+  function append(px,py) {
+    length+=Math.hypot(px-x,py-y);
+    x=px;y=py;
+    points.push({x,y,length});
+  }
+  for(const segment of segments) {
+    if(segment.length===2) {
+      track.lineTo(...segment);
+      append(...segment);
+      continue;
+    }
+    track.bezierCurveTo(...segment);
+    const x0=x,y0=y,[x1,y1,x2,y2,x3,y3]=segment;
+    for(let i=1;i<=256;i++) {
+      const t=i/256,u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;
+      append(a*x0+b*x1+c*x2+d*x3,a*y0+b*y1+c*y2+d*y3);
+    }
+  }
+  function sample(steps,includeEnd=false) {
+    let j=1;
+    return Array.from({length:steps+Number(includeEnd)},(_,i)=>{
+      const distance=length*i/steps;
+      while(j<points.length-1 && points[j].length<distance) j++;
+      const a=points[j-1],b=points[j];
+      const t=(distance-a.length)/(b.length-a.length||1);
+      return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};
+    });
+  }
+  return {track,length,sample};
+}
+
 // All views use the same arc-length samples. Positive offsets are to the
 // driver's right, including when the car travels left across the map.
 function buildCircuit() {
-  const course = document.createElementNS('http://www.w3.org/2000/svg','path');
-  const route='M135 66C0 63 14 330 169 278L313 227C385 200 459 342 552 236C645 130 536 23 463 77C337 183 269 70 135 66Z';
-  course.setAttribute('d',route);
-  const length = course.getTotalLength();
-  const track = new Path2D(route);
+  const course=drivingRoute(135,66,[
+    [0,63,14,330,169,278],[313,227],[385,200,459,342,552,236],
+    [645,130,536,23,463,77],[337,183,269,70,135,66]
+  ]);
+  const track=course.track;
+  track.closePath();
   const count = 640;
   const at = i => samples[(i%count+count)%count];
-  const samples = Array.from({length:count},(_,i)=>{
-    const {x,y} = course.getPointAtLength(length*i/count);
-    return {x,y};
-  });
+  const samples=course.sample(count);
   // Signed change in heading, smoothed over approximately one track width.
   for (let i=0;i<count;i++) {
     const a=at(i-10), b=at(i+10), p=at(i);
@@ -4163,19 +4293,21 @@ function projectDrive() {
     const {x,y,w,h}=track;
     // Hook left from the heading, take a hairpin around the racing cover,
     // then either sprint across the gutter or drift down the stacked cards.
-    const route=document.createElementNS('http://www.w3.org/2000/svg','path');
-    route.setAttribute('d',`M${sx} ${sy}
-      C${sx-34} ${sy+60} ${x+w*.07} ${y-62} ${x+w*.08} ${y+h*.32}
-      S${x+w*.51} ${y+h*.93} ${x+w*.79} ${y+h*.65}
-      ${stacked
-        ? `C${x+w*1.07} ${y+h*.37} ${x+w*.94} ${y+h*.95} ${x+w*.94} ${y+h*1.13}
-           S${x+w*1.03} ${my-h*.39} ${mx} ${my}`
-        : `C${x+w*1.06} ${y+h*.38} ${mx-w*.34} ${my-h*.1} ${mx} ${my}`}`);
-    const length=route.getTotalLength();
+    const curves=[
+      [sx-34,sy+60,x+w*.07,y-62,x+w*.08,y+h*.32],
+      [x+w*.09,y+h*.64+62,x+w*.51,y+h*.93,x+w*.79,y+h*.65]
+    ];
+    if(stacked) curves.push(
+      [x+w*1.07,y+h*.37,x+w*.94,y+h*.95,x+w*.94,y+h*1.13],
+      [x+w*.94,y+h*1.31,x+w*1.03,my-h*.39,mx,my]
+    );
+    else curves.push([x+w*1.06,y+h*.38,mx-w*.34,my-h*.1,mx,my]);
+    const route=drivingRoute(sx,sy,curves);
+    const length=route.length;
     const finish=length-size*.49;
     // Sample once; the two tyre trails reuse the same arc-length table.
     const steps=Math.ceil(length/3);
-    const samples=Array.from({length:steps+1},(_,i)=>route.getPointAtLength(i*length/steps));
+    const samples=route.sample(steps,true);
     function point(d) {
       const t=clamp(d/length)*steps,i=Math.min(steps-1,Math.floor(t));
       const a=samples[i],b=samples[i+1];

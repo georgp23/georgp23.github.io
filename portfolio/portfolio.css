@@ -179,33 +179,7 @@ h1 :is(span,.dot) { margin-left: .015em; }
 .birds { position: absolute; width: 10%; height: 9%; left: 51%; top: 21%; pointer-events: none; animation: glide var(--duration,14s) ease-in-out infinite alternate; }
 .night .birds { mix-blend-mode: difference; }
 @keyframes glide { to { transform: translate(112%, -47%); } }
-.birds svg { position: absolute; width: clamp(21px,26%,40px); height: auto; overflow: visible; fill: var(--ink); stroke: none; scale: calc(1 - var(--i) * .078); rotate: var(--bank); animation: soar 4.8s ease-in-out infinite alternate; animation-delay: calc(-1.3s * var(--i)); }
-.birds :is(.near-wing,.far-wing) { transform-origin: 40px 28px; animation: wingbeat var(--flap) ease-in-out infinite; animation-delay: calc(-.39s * var(--i)); }
-.birds .far-wing { opacity: .88; animation-delay: calc(-.39s * var(--i) - .04s); }
-/* One turn cycle spans both legs of the wind-driven glide. Keep the wings
-   spread as the body passes through a foreshortened, head-on silhouette. */
-.birds g,.birds .bird-body {
-  transform-origin: 40px 28px;
-  animation: bank calc(2 * var(--duration,14s)) ease-in-out infinite;
-  animation-delay: calc(.04 * var(--duration,14s) + (var(--i) - 3) * .05s);
-}
-.birds .bird-body { animation-name: turn; }
-@keyframes bank {
-  0%,46%,50%,96%,100% { transform: rotate(0deg); }
-  48% { transform: rotate(-23deg); }
-  98% { transform: rotate(23deg); }
-}
-@keyframes turn {
-  0%,46%,100% { transform: rotate(0deg) scaleX(1); animation-timing-function: ease-in; }
-  48%,98% { transform: rotate(-74deg) scaleX(.6); animation-timing-function: ease-out; }
-  50%,96% { transform: rotate(-148deg) scaleX(1); animation-timing-function: ease-in; }
-}
-@keyframes soar { to { translate: 8% -24%; rotate: calc(var(--bank) + 9deg); } }
-@keyframes wingbeat {
-  0%,48%,100% { transform: scaleY(.66); }
-  60%,84% { transform: scaleY(1.08); }
-  72% { transform: scaleY(-.54); }
-}
+.birds canvas { inset: -26px auto auto -16px; width: calc(100% + 76px); height: calc(100% + 70px); }
 .weather { position: absolute; inset: 0 0 auto; width: 100%; height: calc(100% + 180px); pointer-events: none; z-index: -1; }
 .piano:not([hidden]) { pointer-events: auto; display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; }
 .intro .piano { margin-block: -9px; }
@@ -932,7 +906,8 @@ dialog .stack { font: .85rem/1.75 var(--mono); margin: 1.6rem 0; }
 .cable { position: absolute; width: 43%; left: 57%; top: 45%; height: 29%; pointer-events: none; transition: transform 1.3s cubic-bezier(.2,.7,.2,1); transform: translate(calc(var(--dx,0px)*.65),calc(var(--dy,0px)*.65)); }
 .wire { width: 100%; height: 100%; stroke: #162b3f; overflow: visible; }
 .wire path { vector-effect: non-scaling-stroke; stroke-width: 1.4; }
-.cable::before { content: ""; position: absolute; top: 97%; left: -1.5%; width: 3%; height: calc(27.8cqh - var(--lake-depth,17cqh)); background: #152c40; clip-path: polygon(0 2%,100% 0,100% 5%,65% 7%,85% 100%,69% 100%,50% 30%,31% 100%,15% 100%,35% 7%,0 8%); }
+.cable { container-type: size; }
+.cable::before { content: ""; position: absolute; top: 97%; left: -1.5%; width: 3%; height: calc(95.86% - var(--lake-depth,58.62%)); background: #152c40; clip-path: polygon(0 2%,100% 0,100% 5%,65% 7%,85% 100%,69% 100%,50% 30%,31% 100%,15% 100%,35% 7%,0 8%); }
 .gondola { position: absolute; top: 0; left: 0; width: clamp(40px,3.3vw,64px); aspect-ratio: 54/70; translate: -50% -4%; pointer-events: auto; animation: ride 34s ease-in-out infinite alternate; animation-delay: -14s; }
 .gondola::before { content: ""; position: absolute; inset: -6px; }
 .gondola svg { width: 100%; height: 100%; transform-origin: top; animation: sway 3.2s ease-in-out infinite alternate; filter: drop-shadow(0 3px 4px #0d1a2b44); }
@@ -953,12 +928,13 @@ dialog .stack { font: .85rem/1.75 var(--mono); margin: 1.6rem 0; }
   scale: var(--radiance); opacity: var(--radiance);
 }
 .gondola.riding span { display: none; }
+/* Follow the wire on the compositor without laying out the hero every frame. */
 @keyframes ride {
-  0% { left: 6%; top: 95.82%; animation-timing-function: linear; }
-  25% { left: 28%; top: 84.65%; animation-timing-function: linear; }
-  50% { left: 50%; top: 66.6%; animation-timing-function: linear; }
-  75% { left: 72%; top: 41.6%; animation-timing-function: linear; }
-  100% { left: 94%; top: 9.87%; }
+  0% { transform: translate(6cqw,95.82cqh); animation-timing-function: linear; }
+  25% { transform: translate(28cqw,84.65cqh); animation-timing-function: linear; }
+  50% { transform: translate(50cqw,66.6cqh); animation-timing-function: linear; }
+  75% { transform: translate(72cqw,41.6cqh); animation-timing-function: linear; }
+  100% { transform: translate(94cqw,9.87cqh); }
 }
 @keyframes sway { from { rotate: -4deg; } to { rotate: 4deg; } }
 .trails { z-index: 1; }
@@ -986,7 +962,7 @@ body.immersed { overflow: hidden; }
   .sky { mask-image: linear-gradient(transparent,black 26%); }
   .immersive { height: 38px; width: 38px; }
 }
-/* Override the animation shorthands on individual wings, sky layers and gondola. */
+/* Override the animation shorthands on the sky layers and gondola. */
 .offscreen *, .offscreen *::after, .offscreen *::before,
 :root:not(.night) .sky *, :root:not(.night) .sky::after { animation-play-state: paused !important; }
 .still *, .still *::before, .still *::after { animation-play-state: paused !important; transition-duration: 0s !important; }
