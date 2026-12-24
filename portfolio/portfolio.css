@@ -655,10 +655,27 @@ dialog::backdrop { background: #081622a8; }
 .close { float: right; position: sticky; top: 0; margin: -.5rem -.5rem .5rem .6rem; width: 42px; height: 42px; border-radius: 50%; background: var(--ink); color: white; display: grid; place-items: center; z-index: 1; }
 dialog h2 { font-size: clamp(2.2rem,5vw,3.5rem); overflow-wrap: anywhere; margin: 1rem 0; }
 dialog h3 { font-size: 1.45rem; margin-top: 1.6rem; }
-#racing table { width: 100%; border-collapse: collapse; margin: .7rem 0 1rem; }
-#racing tr { border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-#racing th { text-align: left; font-weight: 400; color: var(--body); padding: .75rem .8rem .75rem 0; }
-#racing td { text-align: right; font: 500 .9rem/1.5 var(--mono); }
+dialog table { width: 100%; border-collapse: collapse; margin: .7rem 0 1rem; }
+dialog tr { border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+dialog th { text-align: left; font-weight: 400; color: var(--body); padding: .75rem .8rem .75rem 0; }
+dialog td { text-align: right; font: 500 .9rem/1.5 var(--mono); }
+dialog thead th { font-size: clamp(.75rem, 3vw, .95rem); font-weight: 600; }
+dialog thead th:not(:first-child) { text-align: right; padding: .75rem 0 .75rem .5rem; }
+.evaluation { margin-top: 1.4rem; padding: clamp(.6rem, 2vw, 1.25rem); border: 1px solid var(--line); border-radius: 14px; }
+.model-switch, .counts { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: 1rem 0; }
+.model-switch button { border: 1px solid var(--line); border-radius: 2rem; padding: .65rem 0; font-size: .9rem; }
+.model-switch [aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.counts div { display: flex; flex-direction: column; justify-content: space-between; font-size: .88rem; line-height: 1.4; }
+.counts strong { font: 500 1.8rem var(--mono); }
+.counts div { padding-left: .6rem; border-left: 3px solid #319987; }
+.counts div:last-child { border-color: var(--orange); }
+.matrix caption { text-align: left; font-size: .85rem; color: var(--body); line-height: 1.5; }
+.evaluation .matrix :is(th,td) { padding: .65rem 0; font-size: clamp(.7rem, 3vw, .9rem); text-align: center; }
+.evaluation .matrix th:first-child { text-align: left; }
+.matrix { table-layout: fixed; }
+.matrix td:nth-child(3) { background: color-mix(in srgb, var(--orange) 18%, transparent); }
+.matrix tbody tr:nth-child(2) td:nth-child(3) { background: #31998740; font-weight: 700; }
+.scores th { font-size: .9rem; padding-block: .45rem; }
 dialog ul { padding-left: 1.3rem; }
 dialog .stack { font: .85rem/1.75 var(--mono); margin: 1.6rem 0; }
 .demo { margin: 1.5rem 0; padding: 1.2rem; border-radius: 12px; background: var(--ink); color: white; display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; font: .85rem var(--mono); }

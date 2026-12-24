@@ -292,8 +292,8 @@
         </button>
         <button class="project" data-open="collisions">
           <span class="art"><canvas aria-hidden="true" id="streets"></canvas><small>02 / 03</small><svg class="up"><use href="#arrow"/></svg></span>
-          <span class="kind">Predictive modelling</span><strong>Sheffield Collisions</strong>
-          <span>Over 200 models, 24 prediction targets and an interactive map of road collisions.</span>
+          <span class="kind">Machine learning systems</span><strong>RoadStrata</strong>
+          <span>Over 200 models, 67,953 collision records and an investigation into what performance metrics can conceal.</span>
         </button>
         <button class="project" data-open="coffee">
           <span class="art"><canvas aria-hidden="true" id="cup"></canvas><small>03 / 03</small><svg class="up"><use href="#arrow"/></svg></span>
@@ -311,7 +311,7 @@
         </div>
         <div class="timeline">
           <article><small>Jul 2026 <span class="summit">—</span> Jul 2027</small><h3>Met Office</h3><b>Data Engineer Placement · MLOps</b><p>Machine learning, automation and data systems for weather and climate technology. My focus is on operational ML, scalable workflow tooling and reliable, explainable AI.</p><p>Python, data analysis, ML engineering and technical communication.</p></article>
-          <article class="milestone" hidden><small>Jan — May 2026</small><h3><button data-open="collisions">Sheffield Collisions ↗</button></h3><p>Built an end-to-end ML workflow with preprocessing, Optuna-tuned models, ensemble methods and interactive spatial analysis using Folium.</p></article>
+          <article class="milestone" hidden><small>Jan 2026 — Present</small><h3><button data-open="collisions">RoadStrata ↗</button></h3><p>Built an end-to-end ML workflow with preprocessing, Optuna-tuned models, ensemble methods and interactive spatial analysis using Folium.</p></article>
           <article class="milestone" hidden><small>Jan — May 2026</small><h3><button data-open="racing">IBM SHUmachers ↗</button></h3><p>Built reinforcement learning and rule-based agents for TORCS, alongside locally hosted IBM Granite commentary with controlled text generation.</p></article>
           <article><small>Jul 2025</small><h3>Internship Experience UK</h3><b>Bright Network · AI programme</b><p>Ranked in the top 50 of 14,000+ participants. Worked with mentors from Microsoft, Cisco and JLR.</p></article>
           <article class="milestone" hidden><small>Jun 2025</small><h3><button data-open="coffee">Hybrid LLM + ML recommender ↗</button></h3><p>Combined LLM-to-JSON extraction, synthetic-data prototyping and feedback-driven personalisation.</p></article>
@@ -450,9 +450,10 @@
     <div class="actions"><a class="button dark" href="https://youtu.be/Lf0szwoM1x0?t=49s" target="_blank" rel="noopener">Watch demo ↗</a><a class="button" href="https://www.linkedin.com/posts/george-p-28a83b1a5_artificialintelligence-machinelearning-softwareengineering-share-7459568022010339328-P5xs" target="_blank" rel="noopener">View project poster ↗</a></div>
   </dialog>
   <dialog id="collisions" aria-labelledby="map-title">
-    <small>ML pipeline · Jan — May 2026</small>
-    <h2 id="map-title">Sheffield Collisions<span>.</span></h2>
-    <p>I built an end-to-end pipeline for Sheffield road collision data. I trained and managed over 200 models across 24 supervised prediction targets and clustering experiments, covering classification, regression and spatial analysis.</p>
+    <small>Independent project · Jan 2026 — Present</small>
+    <h2 id="map-title">RoadStrata<span>.</span></h2>
+    <p><strong>How useful is a model that achieves 81% accuracy but fails to identify a single fatal collision?</strong></p>
+    <p>RoadStrata began as an individual university project exploring Sheffield road collision data from the Department for Transport. I continued developing it independently into a reusable machine learning system for training, managing and evaluating hundreds of models.</p>
     <div class="demo impact">
       <canvas aria-label="Top-down collision illustration with motion trails and an impact marker"></canvas>
       <div class="transport"><button>Simulate</button><output>−1.00 s</output><button class="slow" aria-pressed="false">Slow motion</button></div>
@@ -461,15 +462,70 @@
       <label>Offset <input type="range" min="-12" max="12" value="9"></label>
       <span>Illustrative simulation · Drag the timeline to inspect the impact.</span>
     </div>
-    <h3>From raw data to an interactive map</h3>
-    <ul>
-      <li>Built preprocessing workflows with imputation, cyclical time features, missingness indicators and VIF-based pruning.</li>
-      <li>Used Optuna Bayesian tuning to improve macro F1 across logistic regression, random forest and XGBoost classifiers. Combined families in soft voting ensembles to improve prediction stability.</li>
-      <li>Balanced neural network training with RandomOverSampler where class weighting was unavailable.</li>
-      <li>Created terminal tools to validate saved models on held-out datasets. Used ConvexHull and Folium to display collision clusters without overwhelming the map.</li>
-    </ul>
-    <p class="stack">Python · scikit-learn · XGBoost · Optuna · Folium · HDBSCAN · imbalanced-learn · pandas / NumPy · statsmodels · ConvexHull</p>
-    <a class="button dark" href="../maps/sheffield-collisions-map.html" target="_blank" rel="noopener">Explore Folium map ↗</a>
+    <h3 id="road-system">Building the system</h3>
+    <p>I developed a shared pipeline covering data preprocessing, feature engineering, model training, hyperparameter optimisation and evaluation. The system supports multiple model families, automated model registration and ensemble inference through an interactive terminal interface.</p>
+    <table aria-labelledby="road-system">
+      <tr><th scope="row">Collision records</th><td>67,953</td></tr>
+      <tr><th scope="row">Trained models</th><td>200+</td></tr>
+      <tr><th scope="row">Classification targets</th><td>18</td></tr>
+      <tr><th scope="row">Regression targets</th><td>2</td></tr>
+      <tr><th scope="row">Clustering workflows</th><td>4</td></tr>
+    </table>
+    <p>Trained models are distributed through Hugging Face, allowing the system to run without reproducing the entire training process.</p>
+    <h3 id="road-accuracy">What accuracy concealed</h3>
+    <p>My baseline random forest achieved 81.3% accuracy when predicting collision severity. Inspecting its confusion matrix revealed that it correctly classified just 69 of 2,240 serious collisions and none of the 169 fatal collisions.</p>
+    <p>I used Optuna to investigate alternative class weighting strategies, optimising for macro-F1 to give each severity class equal importance in the evaluation objective.</p>
+    <section class="evaluation" aria-label="Random forest evaluation">
+      <small>Random forest · 13,591 collisions</small>
+      <div class="model-switch" role="group" aria-label="Model version">
+        <button type="button" aria-pressed="true">Baseline</button>
+        <button type="button" aria-pressed="false">Optimised</button>
+      </div>
+      <div class="counts" aria-live="polite" aria-atomic="true">
+        <div>Serious collisions identified<strong></strong></div>
+        <div>False positives for serious<strong></strong></div>
+      </div>
+      <table class="matrix">
+        <caption>Confusion matrix · Rows: actual, columns: predicted</caption>
+        <thead><tr><th scope="col">Actual ↓</th><th scope="col">Fatal</th><th scope="col">Serious</th><th scope="col">Slight</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Fatal</th><td></td><td></td><td></td></tr>
+          <tr><th scope="row">Serious</th><td></td><td></td><td></td></tr>
+          <tr><th scope="row">Slight</th><td></td><td></td><td></td></tr>
+        </tbody>
+      </table>
+      <table class="scores" aria-label="Performance metrics">
+        <tr><th scope="row">Accuracy</th><td></td></tr>
+        <tr><th scope="row">Macro-F1</th><td></td></tr>
+        <tr><th scope="row">Weighted F1</th><td></td></tr>
+      </table>
+      <table class="per-class" aria-label="Performance by severity">
+        <thead><tr><th scope="col">Severity</th><th scope="col">Precision</th><th scope="col">Recall</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Fatal</th><td></td><td></td></tr>
+          <tr><th scope="row">Serious</th><td></td><td></td></tr>
+          <tr><th scope="row">Slight</th><td></td><td></td></tr>
+        </tbody>
+      </table>
+    </section>
+    <p>The optimised model correctly identified 603 serious collisions, compared with the original 69. This improvement came at the expense of overall accuracy and additional false positives. Performance on fatal collisions remained a significant limitation.</p>
+    <h3>Different models, similar limitations</h3>
+    <p>Across experiments with logistic regression, random forests and XGBoost, the best macro-F1 optimisation scores converged around 0.39.</p>
+    <p>The similarity prompted me to question how much additional performance could be gained through model selection alone. Further investigation would explore whether richer features and additional contextual information could improve the distinction between severity classes.</p>
+    <h3>When a better score tells a worse story</h3>
+    <p>An initial K-means experiment produced a silhouette score of 0.885. Examining the resulting clusters revealed that speed limit dominated the separation.</p>
+    <p>After correcting the feature scaling, the score fell to 0.589. The resulting clusters reflected a broader combination of collision characteristics, making them more useful for exploratory analysis.</p>
+    <h3>Exploring Sheffield</h3>
+    <p>I used HDBSCAN to identify spatial concentrations of recorded collisions, transforming UK grid coordinates into interactive geographical visualisations using Folium and convex hulls.</p>
+    <p>The maps allow visitors to explore historical collision patterns across Sheffield.</p>
+    <h3>Continuing development</h3>
+    <p>I'm currently investigating how ensemble predictions could be adapted to individual observations, using contextual features to determine when different model families should be trusted.</p>
+    <p>The current implementation combines classifier predictions through soft voting.</p>
+    <p class="stack">Python · scikit-learn · XGBoost · TensorFlow · Optuna · HDBSCAN · Folium · NumPy · pandas · Hugging Face</p>
+    <div class="actions">
+      <a class="button dark" href="../maps/sheffield-collisions-map.html" target="_blank" rel="noopener">Explore interactive map ↗</a>
+      <a class="button" href="https://www.youtube.com/watch?v=2n8Wt197EGo&amp;feature=youtu.be" target="_blank" rel="noopener">Watch overview ↗</a>
+    </div>
   </dialog>
   <dialog id="coffee" aria-labelledby="coffee-title">
     <small>Hybrid LLM + ML · Jun 2025</small>
@@ -511,7 +567,7 @@
     <h3>Experience</h3><div id="cv-jobs"></div>
     <h3>Selected projects</h3>
     <p><b>IBM SHUmachers · Jan — May 2026</b> — Led SAC and rule-based TORCS driver development. Integrated local IBM Granite commentary. Fastest lap: 1:18, five seconds ahead of the competition.</p>
-    <p><b>Sheffield Collisions · Jan — May 2026</b> — Built an ML pipeline with 200+ models, 24 targets, Optuna tuning, ensemble validation and interactive Folium maps.</p>
+    <p><b>RoadStrata · Jan 2026 — Present</b> — Built an ML pipeline with 200+ models, 20 prediction targets, four clustering workflows, Optuna tuning and interactive Folium maps.</p>
     <p><b>Hybrid recommender · Jun 2025</b> — Combined LLM-to-JSON parsing, synthetic data and feedback-driven personalisation.</p>
     <p><b>Behavioural chess prediction · May 2025</b> — Used board-state encodings and player features to predict high-probability moves.</p>
     <h3>Skills</h3><p id="cv-tools"></p>

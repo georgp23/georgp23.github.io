@@ -1738,6 +1738,45 @@ function collisions() {
   offset.oninput = render;
 }
 
+function setupEvaluation() {
+  const panel = $('.evaluation');
+  const buttons = all('.model-switch button', panel);
+  const matrices = [
+    [[0,11,158],[1,69,2170],[3,202,10977]],
+    [[14,78,77],[76,603,1561],[135,1668,9379]]
+  ];
+  const count = n => n.toLocaleString('en-GB');
+  const sum = values => values.reduce((a, b) => a + b, 0);
+  const percent = value => (100 * value).toFixed(1) + '%';
+  function show(index) {
+    const matrix = matrices[index];
+    buttons.forEach((button, i) => button.setAttribute('aria-pressed', i === index));
+    const cells = matrix.flat();
+    all('.matrix td', panel).forEach((cell, i) => cell.textContent = count(cells[i]));
+    const [hits, errors] = all('.counts strong', panel);
+    hits.textContent = count(matrix[1][1]);
+    errors.textContent = count(matrix[0][1] + matrix[2][1]);
+    const total = sum(cells);
+    const classes = matrix.map((row, i) => {
+      const actual = sum(row);
+      const predicted = sum(matrix.map(r => r[i]));
+      const correct = row[i];
+      return { actual, correct, precision: correct / predicted, recall: correct / actual,
+        f1: 2 * correct / (actual + predicted) };
+    });
+    const accuracy = sum(classes.map(c => c.correct)) / total;
+    const macro = sum(classes.map(c => c.f1)) / classes.length;
+    const weighted = sum(classes.map(c => c.actual * c.f1)) / total;
+    const scores = [percent(accuracy), macro.toFixed(3), weighted.toFixed(3)];
+    all('.scores td', panel).forEach((cell, i) => cell.textContent = scores[i]);
+    const rates = classes.flatMap(c => [c.precision, c.recall]);
+    all('.per-class td', panel).forEach((cell, i) => cell.textContent = percent(rates[i]));
+  }
+  buttons.forEach((button, i) => button.addEventListener('click', () => show(i)));
+  show(0);
+}
+setupEvaluation();
+
 function messageEditor(form) {
   const draft=$('#draft',form),preview=$('#draft-preview',form);
   const bar=$('.editor-bar',form),tools=$('.formatting',bar);
@@ -5633,7 +5672,7 @@ function punctuation(chord) {
   const actions=[
     ['.logo','Say hello to the little robot','peek'],
     ['#name','Make a loop · Drag ← reverb / delay → · ↕ pitch · Shift-click for all 12 notes','chord'],
-    ['#work','Race from IBM SHUmachers to Sheffield Collisions','projects'],
+    ['#work','Race from IBM SHUmachers to RoadStrata','projects'],
     ['#experience','Climb the experience timeline','timeline'],
     ['#about','Play skill pinball · Tap the flippers or use ← →','skills'],
     ['#credentials','Explore the galaxy','galaxy'],
