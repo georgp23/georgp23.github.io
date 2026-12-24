@@ -1777,6 +1777,25 @@ function setupEvaluation() {
 }
 setupEvaluation();
 
+function setupWeights() {
+  const slider = $('#rating-count');
+  const [globalLabel, personalLabel] = all('.weight-labels b');
+  function update() {
+    const n = slider.valueAsNumber;
+    const k = 10;
+    const personal = n < 20 ? 0 : Math.round(1000 * n / (k + n)) / 10;
+    const global = (100 - personal).toFixed(1).replace(/\.0$/, '');
+    $('.weights strong').textContent = n;
+    globalLabel.textContent = `${global}%`;
+    personalLabel.textContent = `${personal}%`;
+    $('.weight-bar').style.setProperty('--global', `${global}%`);
+    slider.setAttribute('aria-valuetext', `${n} ratings, ${global}% global, ${personal}% personal`);
+  }
+  slider.addEventListener('input', update);
+  update();
+}
+setupWeights();
+
 function messageEditor(form) {
   const draft=$('#draft',form),preview=$('#draft-preview',form);
   const bar=$('.editor-bar',form),tools=$('.formatting',bar);

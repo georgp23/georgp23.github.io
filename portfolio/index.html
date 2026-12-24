@@ -297,8 +297,8 @@
         </button>
         <button class="project" data-open="coffee">
           <span class="art"><canvas aria-hidden="true" id="cup"></canvas><small>03 / 03</small><svg class="up"><use href="#arrow"/></svg></span>
-          <span class="kind">Hybrid LLM + ML</span><strong>Caffeine Recommender</strong>
-          <span>A recommendation system that starts without user data and learns from each rating.</span>
+          <span class="kind">Hybrid AI · Recommender systems</span><strong>Caffeine Recommender</strong>
+          <span>How do you build a personalised recommendation system before you have any users?</span>
         </button>
       </div>
     </section>
@@ -528,9 +528,10 @@
     </div>
   </dialog>
   <dialog id="coffee" aria-labelledby="coffee-title">
-    <small>Hybrid LLM + ML · Jun 2025</small>
+    <small>Independent project · Jun 2025</small>
     <h2 id="coffee-title">Caffeine Recommender<span>.</span></h2>
-    <p>How can a system personalise recommendations before it has any users? I started with drink profiles and synthetic rule-based labels, validated a global model, then used real feedback to train per-user rankings.</p>
+    <p>Despite being unable to drink caffeine myself, I became interested in a rather specific problem. How could I recommend the right drink to someone without knowing anything about their preferences?</p>
+    <p>I developed this project independently during my first year of university, before studying machine learning formally. It became an opportunity to explore how language models, conventional machine learning and human feedback could work together.</p>
       <section id="vendor" aria-label="Personalised vending machine">
         <div class="vend-head"><b>GP <i>/</i> BREW <i>09</i></b><span></span><button>Recommend ▶</button></div>
         <div class="vend-screen">
@@ -551,11 +552,56 @@
         </div>
         <div class="vend-foot"><span>Illustrative scores · <b></b></span><button>Reset learning</button></div>
       </section>
-    <h3>Separating language from ranking</h3>
-    <p>Strict prompting, low-temperature generation and JSON schema validation turn messy requests into structured inputs. The LLM explains model scores conversationally without changing the order.</p>
-    <p>User ratings and epsilon-greedy exploration reduce exposure bias. Sample-weighted updates inspired by FedAvg and FedNova help improve the global starting point without relying on one user’s data.</p>
-    <p class="stack">Python · OpenAI API · JSON Schema · Random forest · Linear regression · scikit-learn · Synthetic data · Feedback learning · Federated-style aggregation</p>
-    <div class="actions"><a class="button dark" href="https://github.com/georgp23/llm-ml-caffeine-assistant" target="_blank" rel="noopener">View on GitHub ↗</a><a class="button" href="https://medium.com/@georgep23/from-zero-data-to-personalised-intelligence-a-hybrid-llm-and-ml-approach-3dfb80d6e9d2" target="_blank" rel="noopener">Read on Medium ↗</a></div>
+    <section class="weights" aria-label="Model influence">
+      <label for="rating-count">Simulated ratings <strong></strong></label>
+      <p>Drag the slider to try different rating histories without rating any drinks.</p>
+      <input id="rating-count" type="range" min="0" max="200" value="20" aria-describedby="weight-note">
+      <div class="weight-bar" aria-hidden="true"></div>
+      <div class="weight-labels"><span>Global <b></b></span><span>Personal <b></b></span></div>
+      <p id="weight-note">The personal model becomes available at 20 ratings. Until then, the global model has full influence. These percentages show how predictions are combined, not measured improvements in recommendation quality.</p>
+    </section>
+    <h3>Starting without users</h3>
+    <p>A recommendation system needs feedback to learn individual preferences, yet it needs to provide useful recommendations before anyone has a reason to give feedback.</p>
+    <p>I created drink profiles and a set of handcrafted rules describing relationships between different drinks, user goals and contextual factors. I used these rules to generate synthetic training examples for a random forest regressor, providing an initial scoring model.</p>
+    <p>This gave me a starting point for experimentation while introducing an important limitation. The model could only learn the assumptions I had encoded into its training data.</p>
+    <h3>Giving language models a specific role</h3>
+    <p>Consider a request like:</p>
+    <blockquote>I need to focus tonight, but I'm a bit anxious.</blockquote>
+    <p>I used a language model to translate natural language into structured features describing the user's circumstances.</p>
+    <table aria-label="Features extracted from the request">
+      <thead><tr><th scope="col">Feature</th><th scope="col">Extracted value</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Goal</th><td>Focus</td></tr>
+        <tr><th scope="row">Time</th><td>Night</td></tr>
+        <tr><th scope="row">Preferred effects</th><td>Sustained focus</td></tr>
+        <tr><th scope="row">Effects to avoid</th><td>Anxiety</td></tr>
+        <tr><th scope="row">User state</th><td>Anxious</td></tr>
+      </tbody>
+    </table>
+    <p>A conventional machine learning model scores the available drinks against these features. The language model then explains the recommendation conversationally.</p>
+    <p>Separating interpretation, prediction and explanation allowed me to experiment with each component independently.</p>
+    <h3>Learning individual preferences</h3>
+    <p>I developed a personal linear regression model that learns from each user's ratings. The architecture combines personal and global predictions using a weighting function that gradually increases the influence of individual feedback.</p>
+    <math display="block">
+      <mi>S</mi><mo>=</mo>
+      <mfrac><mi>k</mi><mrow><mi>k</mi><mo>+</mo><mi>n</mi></mrow></mfrac><mi>G</mi>
+      <mo>+</mo>
+      <mfrac><mi>n</mi><mrow><mi>k</mi><mo>+</mo><mi>n</mi></mrow></mfrac><mi>P</mi>
+    </math>
+    <p>Where <i>G</i> represents the global prediction, <i>P</i> the normalised personal prediction, <i>n</i> the number of recorded ratings and <i>k</i> a weighting constant set to 10.</p>
+    <p>The intention was to allow personal preferences to gradually supersede the assumptions of the original model.</p>
+    <h3>Exploring alternatives</h3>
+    <p>A recommender that continually presents its highest-ranked option risks learning exclusively from its own previous decisions.</p>
+    <p>I implemented an epsilon-greedy exploration strategy that occasionally selects an alternative from the five highest-ranked drinks. The probability of exploration decreases from 30% to 5% as feedback accumulates.</p>
+    <h3>Learning collectively</h3>
+    <p>Could one person's experience improve the starting point for another?</p>
+    <p>Inspired by federated learning, I implemented a mechanism for aggregating the coefficients and intercepts of individual regression models, weighting their contributions by the number of observations available.</p>
+    <p>This provided a way to construct a shared model from individual learning and explore how a system might gradually move beyond its synthetic origins.</p>
+    <h3>What I'd do differently today</h3>
+    <p>The most interesting question remains unanswered. Would the system actually become more useful to people over time?</p>
+    <p>I'd return to this project by deploying it with a small group of users and evaluating how recommendations change as they provide feedback. I'd compare personalised recommendations against the original global model, investigate how quickly individual preferences emerge and measure whether exploration improves longer-term satisfaction.</p>
+    <p class="stack">Python · scikit-learn · Random Forest · Linear Regression · OpenAI API · pandas · NumPy</p>
+    <div class="actions"><a class="button dark" href="https://github.com/georgp23/llm-ml-caffeine-assistant" target="_blank" rel="noopener">View source ↗</a><a class="button" href="https://medium.com/@georgep23/from-zero-data-to-personalised-intelligence-a-hybrid-llm-and-ml-approach-3dfb80d6e9d2" target="_blank" rel="noopener">Read technical article ↗</a></div>
   </dialog>
   <dialog id="cv" aria-labelledby="cv-title">
     <button class="button dark print">Print / Save PDF</button>
