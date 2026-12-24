@@ -1308,6 +1308,224 @@ function buildCV() {
   $('.print').onclick = () => window.print();
 }
 
+function roadCar(ctx,ink) {
+  ctx.fillStyle=ink;ctx.beginPath();ctx.roundRect(-37,-19,74,38,8);ctx.fill();
+  ctx.fillStyle='#142535';ctx.fillRect(-21,-15,42,30);
+  ctx.fillStyle=ink;ctx.fillRect(-14,-13,24,26);
+  ctx.fillStyle='white';ctx.fillRect(30,-15,5,10);ctx.fillRect(30,5,5,10);
+  ctx.fillStyle='#ee3720';ctx.fillRect(-36,-14,4,9);ctx.fillRect(-36,5,4,9);
+}
+
+function drawScrollCup(canvas,progress) {
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(5,0,0,5,0,0);
+  ctx.clearRect(0,0,40,40);
+  ctx.lineWidth=3;
+  ctx.strokeStyle='#b89d7e';
+  ctx.beginPath();ctx.roundRect(24,10,13,16,6);ctx.stroke();
+  ctx.fillStyle='#fff1d7';ctx.strokeStyle='#805938';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.roundRect(3,5,26,30,[3,3,8,8]);ctx.fill();ctx.stroke();
+  ctx.save();
+  ctx.beginPath();ctx.roundRect(5,7,22,26,[2,2,6,6]);ctx.clip();
+  const level=33-25*progress;
+  ctx.fillStyle='#64351d';ctx.fillRect(5,level,22,26);
+  ctx.fillStyle='#d78b44';ctx.fillRect(5,level,22,2);
+  ctx.fillStyle='#ffffff70';ctx.fillRect(7,9,2,19);
+  ctx.restore();
+  return level/40;
+}
+
+function coffeeStream(dialog,rail) {
+  const canvas=document.createElement('canvas');
+  canvas.className='coffee-stream';
+  canvas.setAttribute('aria-hidden','true');
+  rail.append(canvas);
+  const ctx=canvas.getContext('2d');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let frame, width, height, surface;
+  function paint(now) {
+    if (!dialog.open || rail.hidden) return;
+    const still=reduced.matches || $('.still');
+    const time=still ? 0 : now/1000;
+    ctx.clearRect(0,0,width,height);
+    const edge=[], shine=[];
+    // A continuous jet in free fall. Use rail widths as the length unit.
+    const gravity=45*width, initialSpeed=5*width;
+    let landing, radius;
+    ctx.beginPath();
+    const steps=Math.ceil((surface-12)/3);
+    for (let i=0;i<=steps;i++) {
+      const y=12+(surface-12)*i/steps;
+      const speed=Math.sqrt(initialSpeed**2+2*gravity*(y-12));
+      const flight=(speed-initialSpeed)/gravity;
+      const emitted=time-flight;
+      // Each parcel keeps the small sideways velocity it had at the nozzle.
+      const drift=.095*Math.sin(4.8*emitted)+.043*Math.sin(9.6*emitted+.8)
+        +.01*Math.sin(16.5*emitted+1.9);
+      const x=width*(.4+flight*drift);
+      // Conservation of volume: flow rate = cross-sectional area × speed.
+      const flow=1+.06*Math.sin(7*emitted)+.03*Math.sin(12.5*emitted);
+      const half=width*.082*Math.sqrt(flow*initialSpeed/speed);
+      ctx.lineTo(x-half,y);
+      edge.push([x+half,y]);
+      shine.push([x-half*.45,y]);
+      landing=x;
+      radius=half;
+    }
+    for (let i=edge.length-1;i>=0;i--) ctx.lineTo(...edge[i]);
+    ctx.fillStyle='#904621';
+    ctx.fill();
+    path(ctx,shine,'#e29a54',width*.021);
+    // A small patch of crema spreads where the jet strikes the liquid.
+    ctx.fillStyle='#e7a55c';
+    ctx.beginPath();
+    ctx.ellipse(landing,surface,radius*1.65,.75,0,0,tau);
+    ctx.fill();
+    if (!still) frame=requestAnimationFrame(paint);
+  }
+  dialog.addEventListener('close',()=>cancelAnimationFrame(frame));
+  return (y,level)=>{
+    width=rail.clientWidth;
+    height=rail.clientHeight;
+    surface=y+level*width+1;
+    const scale=Math.min(devicePixelRatio,3);
+    if (canvas.width!==Math.round(width*scale) || canvas.height!==Math.round(height*scale)) {
+      canvas.width=Math.round(width*scale);
+      canvas.height=Math.round(height*scale);
+      ctx.scale(scale,scale);
+    }
+    cancelAnimationFrame(frame);
+    paint(performance.now());
+  };
+}
+
+function projectScrollbar(dialog) {
+  const crash=dialog.id==='collisions';
+  const coffee=dialog.id==='coffee';
+  const inset=coffee?23:0;
+  const anchor=document.createElement('div'), rail=document.createElement('div');
+  anchor.className='road-anchor';
+  rail.className=coffee?'scroll-road coffee-pour':'scroll-road';
+  rail.tabIndex=0;
+  rail.setAttribute('role','scrollbar');
+  rail.setAttribute('aria-controls',dialog.id);
+  rail.setAttribute('aria-label',coffee?'Scroll Caffeine Recommender with the cup':
+    crash?'Scroll RoadStrata with either car':'Scroll IBM SHUmachers with the race car');
+  rail.setAttribute('aria-orientation','vertical');
+  rail.setAttribute('aria-valuenow','0');
+  anchor.append(rail);
+  dialog.classList.add('road-dialog');
+  dialog.prepend(anchor);
+
+  const thumbs=(crash?[1,-1]:[1]).map(direction=>{
+    const car=document.createElement('canvas');
+    car.setAttribute('aria-hidden','true');
+    rail.append(car);
+    if (coffee) {
+      car.width=car.height=200;
+      return car;
+    }
+    car.width=180; car.height=crash?350:400;
+    const ctx=car.getContext('2d');
+    ctx.translate(90,car.height/2);
+    ctx.rotate(direction*Math.PI/2);
+    if (crash) {
+      ctx.scale(180/38,180/38);
+      roadCar(ctx,direction===1?'#ff6733':'#99e3e0');
+    } else {
+      ctx.scale(1.29,1.29);
+      formulaCar(ctx,'#ff5722','#fff3cf');
+    }
+    return car;
+  });
+
+  const pour=coffee && coffeeStream(dialog,rail);
+  function sparks(speed) {
+    if ($('.still') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const power=Math.min(1,speed/1.8);
+    const plume=document.createElement('span');
+    plume.className='impact-sparks';
+    rail.append(plume);
+    for(let i=0;i<6+Math.round(power*20);i++) {
+      const spark=document.createElement('i');
+      plume.append(spark);
+      const angle=Math.random()*360, reach=(12+power*40)*(.45+Math.random()*.55);
+      const burst=spark.animate([
+        {transform:`rotate(${angle}deg) translateX(0)`,opacity:1},
+        {transform:`rotate(${angle}deg) translateX(${reach}px) scaleX(.2)`,opacity:0}
+      ],{duration:200+power*300,easing:'ease-out'});
+      if (i===0) burst.onfinish=()=>plume.remove();
+    }
+  }
+
+  let progress=0, last=0, velocity=0, drag=null, travel=0, armed=false;
+  function sync() {
+    if (!dialog.open) return;
+    const max=dialog.scrollHeight-dialog.clientHeight;
+    rail.hidden=max<=0;
+    if (max<=0) return;
+    const height=rail.clientHeight, size=thumbs[0].getBoundingClientRect().height;
+    travel=height/thumbs.length-size-inset;
+    const next=dialog.scrollTop>=max-1 ? 1 : Math.max(0,dialog.scrollTop/max);
+    const now=performance.now(), elapsed=Math.max(8,now-last);
+    if (next!==progress) {
+      velocity=Math.max((next-progress)*1000/elapsed,velocity*Math.exp(-elapsed/80));
+      last=now;
+    }
+    if (next<.97) armed=true;
+    if (crash && armed && dialog.scrollTop>=max-1) {
+      sparks(velocity);
+      armed=false;
+    }
+    progress=next;
+    const y=inset+travel*progress;
+    thumbs[0].style.transform=`translateY(${y}px)`;
+    if (crash) thumbs[1].style.transform=`translateY(${height-size-y}px)`;
+    if (coffee) pour(y,drawScrollCup(thumbs[0],progress));
+    rail.setAttribute('aria-valuenow',Math.round(progress*100));
+  }
+  function resize() {
+    if (!dialog.open) return;
+    const pad=parseFloat(getComputedStyle(dialog).paddingTop);
+    rail.style.height=`${dialog.clientHeight-2*pad}px`;
+    sync();
+  }
+  new ResizeObserver(resize).observe(dialog);
+  dialog.addEventListener('scroll',sync,{passive:true});
+  dialog.addEventListener('toggle',()=>{
+    drag=null; velocity=0; armed=false; last=performance.now();
+    resize();
+  });
+  function move(event) {
+    if (!drag || event.pointerId!==drag.id || travel<=0) return;
+    const y=(event.clientY-drag.start)*drag.direction;
+    const fraction=Math.max(0,Math.min(1,drag.progress+y/travel));
+    dialog.scrollTop=fraction*(dialog.scrollHeight-dialog.clientHeight);
+  }
+  rail.addEventListener('pointerdown',event=>{
+    if (event.button!==0 || drag || travel<=0) return;
+    event.preventDefault();
+    rail.setPointerCapture(event.pointerId);
+    const y=event.clientY-rail.getBoundingClientRect().top;
+    const reverse=crash && y>rail.clientHeight/2;
+    const distance=(reverse?rail.clientHeight-y:y)-inset;
+    const half=thumbs[0].offsetHeight/2;
+    const onThumb=Math.abs(distance-travel*progress-half)<half+5;
+    drag={id:event.pointerId,start:event.clientY,direction:reverse?-1:1,
+      progress:onThumb?progress:(distance-half)/travel};
+    move(event);
+  });
+  rail.addEventListener('pointermove',move);
+  rail.addEventListener('lostpointercapture',()=>{drag=null;});
+  rail.addEventListener('keydown',event=>{
+    const page=dialog.clientHeight*.85;
+    const delta={ArrowDown:40,ArrowUp:-40,PageDown:page,PageUp:-page,Home:-Infinity,End:Infinity}[event.key];
+    if (delta===undefined) return;
+    event.preventDefault();
+    dialog.scrollTop=Math.max(0,Math.min(dialog.scrollHeight,dialog.scrollTop+delta));
+  });
+}
+
 function notebooks() {
   for (const dialog of all('dialog')) {
     const close = document.createElement('button');
@@ -1316,6 +1534,10 @@ function notebooks() {
     close.innerHTML = '<svg><use href="#close"/></svg>';
     close.onclick = () => dialog.close();
     dialog.prepend(close);
+    if (['racing','collisions','coffee'].includes(dialog.id)) {
+      close.autofocus=true;
+      projectScrollbar(dialog);
+    }
     dialog.addEventListener('click', event => {
       if (event.target !== dialog) return;
       const box = dialog.getBoundingClientRect();
@@ -1705,11 +1927,7 @@ function collisions() {
       }
       const [x,y,a] = position(side,roll);
       ctx.save();ctx.translate(x,y);ctx.rotate(a);
-      ctx.fillStyle=ink;ctx.beginPath();ctx.roundRect(-37,-19,74,38,8);ctx.fill();
-      ctx.fillStyle='#142535';ctx.fillRect(-21,-15,42,30);
-      ctx.fillStyle=ink;ctx.fillRect(-14,-13,24,26);
-      ctx.fillStyle='white';ctx.fillRect(30,-15,5,10);ctx.fillRect(30,5,5,10);
-      ctx.fillStyle='#ee3720'; ctx.fillRect(-36,-14,4,9);ctx.fillRect(-36,5,4,9);
+      roadCar(ctx,ink);
       ctx.restore();
     }
     if(t>=0 && t<1.2) {

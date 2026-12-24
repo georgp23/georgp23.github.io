@@ -667,6 +667,56 @@ body:has(.eyepiece[open]) { margin-inline-end: var(--scope-gutter,0px); }
 body:has(.eyepiece[open]) #credentials.universe { box-shadow: var(--scope-gutter,0px) 0 #000; }
 dialog { border: 0; border-radius: 18px; background: var(--paper); color: var(--ink); padding: clamp(1.4rem,4vw,3.25rem); width: min(760px,94vw); max-height: 92dvh; overscroll-behavior: contain; }
 dialog[open] { animation: enter .25s ease-out; }
+.road-dialog {
+  --inset: clamp(1.4rem,4vw,3.25rem);
+  --lane: clamp(32px,4vw,40px);
+  padding: var(--inset) calc(var(--lane) + var(--inset) * .7) var(--inset) var(--inset);
+  scrollbar-width: none;
+}
+.road-dialog::-webkit-scrollbar { display: none; }
+.road-anchor { position: sticky; top: 0; height: 0; z-index: 3; }
+.scroll-road {
+  position: absolute; right: calc(-1 * var(--lane) - var(--inset) * .7);
+  width: var(--lane); touch-action: none; user-select: none; cursor: grab;
+  clip-path: inset(0 0 0 -50px);
+}
+.scroll-road:active { cursor: grabbing; }
+.scroll-road:focus-visible { outline-offset: -3px; border-radius: 16px; }
+.scroll-road::before {
+  content: ""; position: absolute; inset: 0 4px; border-radius: 9px;
+  background: repeating-linear-gradient(#fff9 0 6px, transparent 6px 14px) center / 1px 100% no-repeat,
+              #40505e;
+  box-shadow: inset 0 0 0 2px #19283455;
+}
+.scroll-road canvas {
+  position: absolute; top: 0; left: 50%; translate: -50% 0; width: 56%; height: auto;
+  pointer-events: none; filter: drop-shadow(0 1px 2px #0007);
+}
+.coffee-pour { background: linear-gradient(#ba946344,#ba946344) 40% 0 / 2px 100% no-repeat; }
+.coffee-pour::before { display: none; }
+.coffee-pour .coffee-stream { height: 100%; filter: none; }
+.coffee-pour::after {
+  content: ""; position: absolute; top: 0; left: 40%; translate: -50% 0; width: 55%; height: 15px;
+  background: linear-gradient(#384653 35%,#bcae9c 35% 50%,#615b57 50%);
+  clip-path: polygon(0 0,100% 0,100% 60%,70% 60%,65% 100%,35% 100%,30% 60%,0 60%);
+}
+.coffee-pour canvas { width: 100%; }
+.impact-sparks {
+  position: absolute; pointer-events: none; inset: 0 0 0 -50px; overflow: hidden;
+}
+.impact-sparks i {
+  position: absolute; top: 50%; left: calc(50% + 25px); width: 9px; height: 2px;
+  background: #ffdb73; box-shadow: 0 0 3px #ff5b1a; transform-origin: left center; z-index: 1;
+}
+.road-dialog .close { z-index: 4; }
+@media (max-width: 520px) {
+  .road-dialog { --inset: 1rem; width: 97vw; }
+  .road-dialog .close { margin-right: 0; }
+}
+@media (forced-colors: active) {
+  .road-dialog { scrollbar-width: auto; padding-right: var(--inset); }
+  .road-anchor { display: none; }
+}
 @keyframes enter { from { transform: translateY(14px); opacity: 0; } }
 dialog::backdrop { background: #081622a8; }
 .close { float: right; position: sticky; top: 0; margin: -.5rem -.5rem .5rem .6rem; width: 42px; height: 42px; border-radius: 50%; background: var(--ink); color: white; display: grid; place-items: center; z-index: 1; }
