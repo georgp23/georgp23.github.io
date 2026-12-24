@@ -288,7 +288,7 @@
         <button class="project" data-open="racing">
           <span class="art"><canvas aria-hidden="true" id="circuit"></canvas><small>01 / 03</small><svg class="up"><use href="#arrow"/></svg></span>
           <span class="kind">Reinforcement learning</span><strong>IBM SHUmachers</strong>
-          <span>A TORCS racing agent that finished five seconds ahead of every competitor.</span>
+          <span>An autonomous racing agent that recorded a 1:18 lap in TORCS, five seconds ahead of the nearest competitor.</span>
         </button>
         <button class="project" data-open="collisions">
           <span class="art"><canvas aria-hidden="true" id="streets"></canvas><small>02 / 03</small><svg class="up"><use href="#arrow"/></svg></span>
@@ -417,9 +417,9 @@
 
 
   <dialog id="racing" aria-labelledby="race-title">
-    <small>Group project · Jan — May 2026</small>
+    <small>Team project · Jan — May 2026</small>
     <h2 id="race-title">IBM SHUmachers<span>.</span></h2>
-    <p>Working directly with IBM Master Inventor John McNamara, our team built an AI racing system for TORCS. Our 1:18 lap was the fastest IBM had seen, five seconds ahead of all other competitors.</p>
+    <p>Working with IBM Master Inventor John McNamara, our team developed an autonomous racing system for TORCS. My Soft Actor-Critic agent achieved a lap time of 1:18, five seconds ahead of the nearest competitor and the fastest McNamara had seen.</p>
     <div class="demo race">
       <canvas aria-label="Illustrated race replay with a chase camera and overhead view"></canvas>
       <div class="transport"><button>Run lap</button><output>0:00.0</output>
@@ -429,9 +429,24 @@
       <input class="scrub" aria-label="Lap position" type="range" min="0" max="78000" value="0">
       <span>Illustrative replay · Switch cameras or scrub the lap.</span>
     </div>
-    <h3>My contribution</h3>
-    <p>I led development of a soft actor-critic reinforcement learning driver and a rule-based race bot. I integrated locally hosted LLM commentary with IBM Granite and Ollama, using logit biasing and cooldowns to constrain generation.</p>
-    <p class="stack">Python · TORCS · Reinforcement learning · IBM Granite · Ollama · Streamlit dashboard · Edge TTS</p>
+    <h3>Developing the driver</h3>
+    <p>I developed both a rule-based controller and a reinforcement learning agent using Soft Actor-Critic (SAC), exploring two fundamentally different approaches to autonomous driving.</p>
+    <p>The rule-based controller encoded driving decisions explicitly, while the SAC agent learnt a continuous control policy through interaction with the simulated environment.</p>
+    <h3>When generalisation isn't the objective</h3>
+    <p>The competition presented an interesting optimisation problem. Every team would be evaluated on a single lap of the same circuit under fixed conditions.</p>
+    <p>I experimented with training across multiple circuits to encourage generalisation, before investigating how much could be gained by specialising the policy to the competition environment.</p>
+    <p>Training exclusively on the target circuit proved more computationally efficient for the task. With the evaluation conditions known in advance, I prioritised performance within those conditions over the ability to generalise beyond them.</p>
+    <h3>Generative race commentary</h3>
+    <p>Alongside the driving system, I contributed to the integration of locally hosted IBM Granite language models through Ollama. I implemented logit biasing and generation controls to constrain the commentary, which operated independently of the driving policy.</p>
+    <h3 id="race-results">Results</h3>
+    <table aria-labelledby="race-results">
+      <tr><th scope="row">Fastest lap</th><td>1:18</td></tr>
+      <tr><th scope="row">Margin over nearest competitor</th><td>5 seconds</td></tr>
+      <tr><th scope="row">Winning approach</th><td>Soft Actor-Critic</td></tr>
+      <tr><th scope="row">Evaluation environment</th><td>TORCS</td></tr>
+    </table>
+    <p>The competition was judged by a panel including John McNamara and Sheffield Hallam University academics.</p>
+    <p class="stack">Python · Reinforcement Learning · Soft Actor-Critic · TORCS · IBM Granite · Ollama · Streamlit · Edge TTS</p>
     <div class="actions"><a class="button dark" href="https://youtu.be/Lf0szwoM1x0?t=49s" target="_blank" rel="noopener">Watch demo ↗</a><a class="button" href="https://www.linkedin.com/posts/george-p-28a83b1a5_artificialintelligence-machinelearning-softwareengineering-share-7459568022010339328-P5xs" target="_blank" rel="noopener">View project poster ↗</a></div>
   </dialog>
   <dialog id="collisions" aria-labelledby="map-title">
