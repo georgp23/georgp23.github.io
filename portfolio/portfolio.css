@@ -161,7 +161,7 @@ h1 { margin: .17em 0 .19em -.048em; font-size: clamp(6rem,9.8vw,10.3rem); line-h
 h1 :is(span,.dot) { margin-left: .015em; }
 .lead { max-width: min(32rem, 38vw); font-size: clamp(1.12rem,1.48vw,1.5rem); line-height: 1.52; letter-spacing: -.025em; color: #34414c; text-wrap: balance; }
 .actions { gap: .9rem; flex-wrap: wrap; margin-top: 2.1rem; }
-.socials { gap: 1.2rem; margin-top: clamp(2.5rem,4.2vw,4.6rem); }
+.socials { flex-wrap: wrap; gap: 1.2rem; margin-top: clamp(2.5rem,4.2vw,4.6rem); }
 .socials a { display: inline-flex; font-size: 1.08rem; transition: transform .2s, color .2s; }
 .socials a:hover { color: var(--orange); transform: translateY(-3px); }
 .socials span { display: flex; align-items: center; gap: .45rem; padding-left: 1.3rem; border-left: 1px solid #a6aba9; color: var(--body); }
