@@ -1797,49 +1797,159 @@ function setupWeights() {
 setupWeights();
 
 let skillFrame;
+let rod;
+const physics = { pull: 58, speed: 5, tension: 14, bend: 0.18, damping: 0.85, angle: 27 };
+
+// Draw a uniform cubic B-spline rather than the polygon connecting the masses.
+// Mirrored end controls keep the tips on their guides, even during impact.
+function renderStrip(ctx, nodes, unit) {
+  const last = nodes.length - 1;
+  ctx.beginPath();
+  ctx.moveTo(nodes[0].x*unit,nodes[0].y*unit);
+  let arc = 0;
+  for (let i=1; i<=last; i++) {
+    const a=nodes[i-1], b=nodes[i], c=nodes[i+1];
+    const dx=b.x-a.x, dy=b.y-a.y;
+    arc+=Math.hypot(dx,dy);
+    const x = c ? b.x+(c.x-b.x-dx)/6 : b.x;
+    const y = c ? b.y+(c.y-b.y-dy)/6 : b.y;
+    ctx.bezierCurveTo((a.x+dx/3)*unit,(a.y+dy/3)*unit,
+      (b.x-dx/3)*unit,(b.y-dy/3)*unit,x*unit,y*unit);
+  }
+  ctx.lineWidth=2/Math.sqrt(arc);
+  ctx.stroke();
+}
+
+// Extensible elastic strip on sliding guides. Lengths are in tab widths,
+// time in seconds, and linear mass density is one. No prescribed waveform.
+function simulateSkillLine(path, index, finish) {
+  const n = 32, h = 1 / n, dt = 1 / 1800;
+  const axial = physics.speed ** 2, bending = physics.bend ** 2, preload = physics.tension/100;
+  const direction = index ? 1 : -1;
+  const tip = index ? n : 0;
+  const unit = path.ownerSVGElement.getBoundingClientRect().width / 2;
+  if (!unit) return finish();
+  // Supersample just the strip, leaving the stationary underline as an SVG.
+  const canvas=document.createElement('canvas');
+  const scale=Math.min(4,Math.max(3,devicePixelRatio*2));
+  const height=Math.ceil(unit*.48+12);
+  canvas.className='strip-motion';
+  canvas.width=Math.ceil((unit*2+4)*scale);
+  canvas.height=Math.ceil(height*scale);
+  canvas.style.height=`${height}px`;
+  const ctx=canvas.getContext('2d');
+  ctx.scale(canvas.width/(unit*2+4),canvas.height/height);
+  ctx.translate(2,height/2);
+  ctx.lineCap='round';
+  ctx.strokeStyle=getComputedStyle(path).stroke;
+  ctx.globalCompositeOperation='lighter';
+  if (!rod) {
+    const length = path.getTotalLength();
+    rod = Array.from({length:n+1}, (_, i) => {
+      const p = path.getPointAtLength(length * i / n);
+      return {x:p.x / 100, y:(p.y - 16) / unit, vx:0, vy:0};
+    });
+  }
+  path.ownerSVGElement.after(canvas);
+  path.style.visibility='hidden';
+  const nodes = rod;
+  let latched = false;
+  function step() {
+    for (const p of nodes) { p.fx = 0; p.fy = 0; }
+    // Hookean links with axial viscosity. Apply equal and opposite forces.
+    for (let i=0; i<n; i++) {
+      const a=nodes[i], b=nodes[i+1];
+      const dx=b.x-a.x, dy=b.y-a.y, length=Math.max(1e-8,Math.hypot(dx,dy));
+      const rate=((b.vx-a.vx)*dx+(b.vy-a.vy)*dy)/length;
+      const tension=axial*(length/h-1+preload)+.012*rate/h;
+      const fx=tension*dx/length, fy=tension*dy/length;
+      a.fx+=fx; a.fy+=fy; b.fx-=fx; b.fy-=fy;
+    }
+    nodes[0].fx-=axial*preload;
+    nodes[n].fx+=axial*preload;
+    // Kelvin–Voigt bending: damp changes in curvature rather than slowing
+    // the whole line. Short, high-frequency ripples lose energy fastest.
+    const relaxation=.0015*physics.damping;
+    const stiffness=bending/(h*h*h);
+    for (let i=1; i<n; i++) {
+      const a=nodes[i-1], b=nodes[i], c=nodes[i+1];
+      const fx=stiffness*(a.x-2*b.x+c.x+relaxation*(a.vx-2*b.vx+c.vx));
+      const fy=stiffness*(a.y-2*b.y+c.y+relaxation*(a.vy-2*b.vy+c.vy));
+      a.fx-=fx; b.fx+=2*fx; c.fx-=fx;
+      a.fy-=fy; b.fy+=2*fy; c.fy-=fy;
+    }
+    // Semi-implicit Euler, with a stronger drive near the leading end.
+    const wasLatched=latched;
+    for (let i=0; i<=n; i++) {
+      const p=nodes[i], end=i===0 || i===n;
+      const mass=end ? h/2 : h;
+      const pull=physics.pull*(index+i*h-p.x);
+      const lead=direction*(i*h-.5);
+      const drive=wasLatched ? 0 : pull*lead;
+      p.vx+=dt*(p.fx/mass+pull+drive-physics.damping*(wasLatched ? 13 : 6)*p.vx);
+      p.vy+=dt*(p.fy/mass-9*physics.damping*p.vy-45*p.y);
+      p.x+=dt*p.vx;
+      p.y+=dt*p.vy;
+      if (end) p.y=p.vy=0;
+      if (i===tip && direction*(p.x-index*2)>=0) latched=true;
+      if (i===tip && latched) { p.x=index*2; p.vx=0; }
+      if (p.x<0 || p.x>2) { p.x=Math.min(2,Math.max(0,p.x)); p.vx=0; }
+    }
+    // A bevel at the stop redirects some incoming motion across the strip.
+    // Rotate the velocity rather than injecting extra energy at impact.
+    if (!wasLatched && latched) {
+      for (let j=1; j<6; j++) {
+        const p=nodes[tip-direction*j];
+        // Taper the impulse smoothly to avoid exciting jagged short waves.
+        const angle=-direction*physics.angle*Math.PI/180*Math.sin(Math.PI*j/6)**2;
+        const c=Math.cos(angle), s=Math.sin(angle);
+        [p.vx,p.vy]=[c*p.vx-s*p.vy,s*p.vx+c*p.vy];
+      }
+    }
+  }
+  let previous=performance.now(), remainder=0, time=0;
+  function draw(now) {
+    remainder+=Math.max(0,Math.min(.05,(now-previous)/1000));
+    previous=now;
+    // Average up to 7 ms of motion. Additive blending on transparent pixels
+    // preserves full opacity where samples overlap and smooths fast edges.
+    const steps=Math.floor(remainder/dt);
+    if (steps) {
+      const samples=Math.min(5,Math.ceil(steps/3));
+      ctx.clearRect(-2,-height/2,unit*2+4,height);
+      ctx.globalAlpha=1/samples;
+      for (let remaining=steps-1;remaining>=0;remaining--) {
+        step();
+        if (remaining<samples*3 && remaining%3===0) renderStrip(ctx,nodes,unit);
+      }
+      remainder-=steps*dt;
+      time+=steps*dt;
+    }
+    if (time>3 || nodes.every((p,i)=>Math.hypot(p.x-index-i*h,p.y)<.0006 && Math.hypot(p.vx,p.vy)<.012)) {
+      rod=null;
+      return finish();
+    }
+    skillFrame=requestAnimationFrame(draw);
+  }
+  skillFrame=requestAnimationFrame(draw);
+}
+
 function slideSkillLine(index) {
   const path = $('.skill-line path');
   cancelAnimationFrame(skillFrame);
+  function clearMotion() {
+    $('.strip-motion')?.remove();
+    path.style.visibility='';
+  }
+  clearMotion();
   const finish = () => {
+    clearMotion();
+    rod = null;
     path.setAttribute('d', index ? 'M100 16H200' : 'M0 16H100');
     path.setAttribute('stroke-width', 2);
   };
   if ($('.still') || matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
-
-  // Capture the current shape so a second click can reverse a wave mid-flight.
-  const box = path.getBBox();
-  const gap = (index ? 200 - box.x - box.width : box.x) / 100;
-  const travel = gap + box.width / 100 - 1;
-  const length = path.getTotalLength();
-  const points = Array.from({length: 49}, (_, i) => path.getPointAtLength(length * i / 48));
-  const start = performance.now();
-  function draw(now) {
-    const t = Math.max(0, (now - start) / 760);
-    if (t >= 1) return finish();
-    const front = gap * Math.cos(Math.min(t / .4, 1) * Math.PI / 2);
-    const elapsed = t - .5;
-    const tail = elapsed < 0
-      ? 1 + travel * Math.cos(Math.max(0, t - .21) / .29 * Math.PI / 2)
-      : 1 - travel * .48 * Math.sin(8 * Math.PI * elapsed) * Math.exp(-8 * elapsed);
-    const width = tail - front;
-    const left = index ? 2 - tail : front;
-    // A ripple travels back from the pinned tip as the line bunches up.
-    const impact = Math.max(0, t - .4);
-    const amplitude = 8 * travel * Math.min(1, impact / .15) * Math.exp(-8 * Math.max(0, impact - .15));
-    const blend = Math.min(1, t / .12);
-    const curve = points.map((point, i) => {
-      const u = i / (points.length - 1);
-      const distance = index ? 1 - u : u;
-      const wave = amplitude * Math.sin(Math.PI * distance) * Math.sin(4 * Math.PI * distance - 20 * impact);
-      const x = point.x + (100 * (left + u * width) - point.x) * blend;
-      const y = point.y + (16 + wave - point.y) * blend;
-      return `${i ? 'L' : 'M'}${x} ${y}`;
-    });
-    path.setAttribute('d', curve.join(''));
-    path.setAttribute('stroke-width', 2 / Math.sqrt(width));
-    skillFrame = requestAnimationFrame(draw);
-  }
-  skillFrame = requestAnimationFrame(draw);
+  simulateSkillLine(path,index,finish);
 }
 
 function messageEditor(form) {
@@ -5744,8 +5854,11 @@ function punctuation(chord) {
   function showSkills(index) {
     $('.pin-controls button:last-child')?.click();
     switches.forEach((button,i)=>button.setAttribute('aria-pressed',i===index));
-    $('.skill-key').replaceChildren(...views[index].labels);
-    $('#skills').replaceChildren(...views[index].tags);
+    all('.skill-panels > div').forEach((panel,i)=>{
+      const view=views[i===0 ? index : 1-index];
+      $('.skill-key',panel).replaceChildren(...view.labels);
+      $('.tags',panel).replaceChildren(...view.tags);
+    });
   }
   switches.forEach((button,i)=>button.dataset.count=views[i].tags.length);
   switches.forEach((button,i)=>button.onclick=()=>{
