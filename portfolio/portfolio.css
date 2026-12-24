@@ -393,8 +393,11 @@ h2 { font-size: clamp(3rem,4.8vw,5.5rem); line-height: 1.04; }
 small { display: block; color: var(--body); margin-bottom: .5rem; }
 .timeline b { display: block; margin-top: .45rem; font-weight: 550; }
 .timeline p + p { margin-top: .25em; }
-.bio p:first-child { color: var(--ink); font-size: clamp(1.35rem,2vw,2rem); line-height: 1.35; letter-spacing: -.035em; margin-top: 0; }
-.bio h3 { margin: 2.2rem 0 1.2rem; }
+.bio-intro p { margin-top: 1.5rem; max-width: 36ch; color: var(--ink); font-size: clamp(1.15rem,1.5vw,1.4rem); line-height: 1.5; letter-spacing: -.025em; text-wrap: pretty; }
+.bio-intro strong { font-weight: 600; }
+.bio > p { max-width: 58ch; line-height: 1.7; margin-top: 1.25rem; text-wrap: pretty; }
+.bio > p:first-child { margin-top: 0; }
+.bio h3 { margin: 2rem 0 1.2rem; padding-top: 1.75rem; border-top: 1px solid var(--line); }
 .tags { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; }
 .tags li { font: 500 .8rem var(--mono); border: 1px solid #c7cac7; padding: .55rem .85rem; border-radius: 99px; }
 .skill-key { display: flex; gap: .55rem 1rem; flex-wrap: wrap; margin-bottom: 1rem; font: 500 .75rem var(--mono); }
@@ -828,6 +831,7 @@ dialog .stack { font: .85rem/1.75 var(--mono); margin: 1.6rem 0; }
   .kind { margin-top: .4rem; }
   .project strong { font-size: 1.7rem; }
   .split { display: block; }
+  .bio-intro p { max-width: 52ch; margin: 1.25rem 0; }
   .career { position: static; }
   #credentials > div:first-child { display: flex; align-items: center; justify-content: space-between; }
   .observatory { width: min(30%,150px); margin: 0; }
