@@ -1796,6 +1796,52 @@ function setupWeights() {
 }
 setupWeights();
 
+let skillFrame;
+function slideSkillLine(index) {
+  const path = $('.skill-line path');
+  cancelAnimationFrame(skillFrame);
+  const finish = () => {
+    path.setAttribute('d', index ? 'M100 16H200' : 'M0 16H100');
+    path.setAttribute('stroke-width', 2);
+  };
+  if ($('.still') || matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
+
+  // Capture the current shape so a second click can reverse a wave mid-flight.
+  const box = path.getBBox();
+  const gap = (index ? 200 - box.x - box.width : box.x) / 100;
+  const travel = gap + box.width / 100 - 1;
+  const length = path.getTotalLength();
+  const points = Array.from({length: 49}, (_, i) => path.getPointAtLength(length * i / 48));
+  const start = performance.now();
+  function draw(now) {
+    const t = Math.max(0, (now - start) / 760);
+    if (t >= 1) return finish();
+    const front = gap * Math.cos(Math.min(t / .4, 1) * Math.PI / 2);
+    const elapsed = t - .5;
+    const tail = elapsed < 0
+      ? 1 + travel * Math.cos(Math.max(0, t - .21) / .29 * Math.PI / 2)
+      : 1 - travel * .48 * Math.sin(8 * Math.PI * elapsed) * Math.exp(-8 * elapsed);
+    const width = tail - front;
+    const left = index ? 2 - tail : front;
+    // A ripple travels back from the pinned tip as the line bunches up.
+    const impact = Math.max(0, t - .4);
+    const amplitude = 8 * travel * Math.min(1, impact / .15) * Math.exp(-8 * Math.max(0, impact - .15));
+    const blend = Math.min(1, t / .12);
+    const curve = points.map((point, i) => {
+      const u = i / (points.length - 1);
+      const distance = index ? 1 - u : u;
+      const wave = amplitude * Math.sin(Math.PI * distance) * Math.sin(4 * Math.PI * distance - 20 * impact);
+      const x = point.x + (100 * (left + u * width) - point.x) * blend;
+      const y = point.y + (16 + wave - point.y) * blend;
+      return `${i ? 'L' : 'M'}${x} ${y}`;
+    });
+    path.setAttribute('d', curve.join(''));
+    path.setAttribute('stroke-width', 2 / Math.sqrt(width));
+    skillFrame = requestAnimationFrame(draw);
+  }
+  skillFrame = requestAnimationFrame(draw);
+}
+
 function messageEditor(form) {
   const draft=$('#draft',form),preview=$('#draft-preview',form);
   const bar=$('.editor-bar',form),tools=$('.formatting',bar);
@@ -5677,7 +5723,7 @@ function soundStorm(seconds,strikes) {
 function punctuation(chord) {
   const colors={}, palette=['#e66833','#009c94','#478ddc','#a071d8','#c8981d'];
   const names={ML:'Machine learning',Data:'Scientific computing',LLMs:'AI systems',Tooling:'Infrastructure'};
-  const switches=all('.skill-head button');
+  const switches=all('.skill-row .model-switch button');
   const views=[all('#skills li'),all('li',$('#methods').content)].map(tags=>{
     const kinds=[...new Set(tags.map(tag=>tag.dataset.kind))];
     const labels=kinds.map((kind,i)=>{
@@ -5701,7 +5747,12 @@ function punctuation(chord) {
     $('.skill-key').replaceChildren(...views[index].labels);
     $('#skills').replaceChildren(...views[index].tags);
   }
-  switches.forEach((button,i)=>button.onclick=()=>showSkills(i));
+  switches.forEach((button,i)=>button.dataset.count=views[i].tags.length);
+  switches.forEach((button,i)=>button.onclick=()=>{
+    if (button.getAttribute('aria-pressed') === 'true') return;
+    showSkills(i);
+    slideSkillLine(i);
+  });
   showSkills(0);
   const drive=projectDrive(), climb=ascent(),pinball=skillPinball(chord,colors);
   const actions=[
