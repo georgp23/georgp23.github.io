@@ -5289,7 +5289,7 @@ function languageFlip(button) {
 // The periods share one short-lived drawing surface. Mount it in the current
 // dialog when necessary so the trail appears above the browser's modal layer.
 function skillPinball(chord,colors) {
-  const skills=$('#skills'),tags=all('li',skills);
+  const skills=$('#skills');
   const board=document.createElement('div'),controls=document.createElement('div');
   board.className='pinball';
   board.innerHTML=`<canvas aria-hidden="true"></canvas><div class="paddles">
@@ -5449,7 +5449,7 @@ function skillPinball(chord,colors) {
     canvas.width=w*scale;canvas.height=h*scale;
     ctx.setTransform(scale,0,0,scale,0,0);
     ctx.lineCap='round';
-    targets=tags.map(el=>{
+    targets=all('li',skills).map(el=>{
       const r=el.getBoundingClientRect();
       return {el,x:r.left-box.left+12,y:r.top-box.top+r.height/2,ink:colors[el.dataset.kind],hit:0};
     });
@@ -5675,18 +5675,34 @@ function soundStorm(seconds,strikes) {
 }
 
 function punctuation(chord) {
-  const colors={Languages:'#e66833',ML:'#009c94',Data:'#478ddc',LLMs:'#a071d8',Tooling:'#c8981d'};
-  for(const [kind,ink] of Object.entries(colors)) {
-    const label=document.createElement(kind==='Languages'?'button':'span');
-    if(kind==='Languages') languageFlip(label);
-    label.textContent=kind;
-    label.style.setProperty('--kind',ink);
-    $('.skill-key').append(label);
-    for(const tag of all(`#skills [data-kind="${kind}"]`)) {
-      tag.style.setProperty('--kind',ink);
-      tag.title=kind;
+  const colors={}, palette=['#e66833','#009c94','#478ddc','#a071d8','#c8981d'];
+  const names={ML:'Machine learning',Data:'Scientific computing',LLMs:'AI systems',Tooling:'Infrastructure'};
+  const switches=all('.skill-head button');
+  const views=[all('#skills li'),all('li',$('#methods').content)].map(tags=>{
+    const kinds=[...new Set(tags.map(tag=>tag.dataset.kind))];
+    const labels=kinds.map((kind,i)=>{
+      const label=document.createElement(kind==='Languages'?'button':'span');
+      if(kind==='Languages') languageFlip(label);
+      label.textContent=names[kind] ?? kind;
+      colors[kind]=palette[i];
+      label.style.setProperty('--kind',colors[kind]);
+      return label;
+    });
+    for(const tag of tags) {
+      const kind=tag.dataset.kind;
+      tag.style.setProperty('--kind',colors[kind]);
+      tag.title=names[kind] ?? kind;
     }
+    return {tags,labels};
+  });
+  function showSkills(index) {
+    $('.pin-controls button:last-child')?.click();
+    switches.forEach((button,i)=>button.setAttribute('aria-pressed',i===index));
+    $('.skill-key').replaceChildren(...views[index].labels);
+    $('#skills').replaceChildren(...views[index].tags);
   }
+  switches.forEach((button,i)=>button.onclick=()=>showSkills(i));
+  showSkills(0);
   const drive=projectDrive(), climb=ascent(),pinball=skillPinball(chord,colors);
   const actions=[
     ['.logo','Say hello to the little robot','peek'],

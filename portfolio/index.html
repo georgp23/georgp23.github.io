@@ -352,34 +352,69 @@
           <p>I tend to learn by building things, usually starting with a question and ending up somewhere considerably more complicated than I originally intended.</p>
           <p>I'm particularly interested in machine learning and hope to pursue a career in research, exploring how we can advance AI responsibly.</p>
           <p>Outside computing, I'm a keen climber and spent my gap year coaching at Depot Manchester. I'm also a self-taught guitarist, with classical and flamenco occupying most of my practice time these days.</p>
-          <h3>Tools &amp; skills</h3>
+          <div class="skill-head">
+            <h3>Skills</h3>
+            <div class="model-switch" role="group" aria-label="Skills view">
+              <button aria-controls="skills" aria-pressed="true">Tools</button>
+              <button aria-controls="skills" aria-pressed="false">Methods</button>
+            </div>
+          </div>
           <div class="skill-key" aria-label="Skill categories"></div>
           <ul class="tags" id="skills">
             <li data-kind="Languages" data-es="Pitón" data-ja="錦蛇" data-de="Schlange" data-el="Πύθωνας">Python</li>
             <li data-kind="Languages" data-es="LCE" data-ja="構照言" data-de="SAS" data-el="ΔΓΕ">SQL</li>
+            <li data-kind="Languages">C++</li>
+            <li data-kind="Languages">C#</li>
             <li data-kind="Languages" data-es="JavaGuion" data-ja="ジャバ台本" data-de="JavaSchrift" data-el="ΙάβαΓραφή">JavaScript</li>
-            <li data-kind="Languages" data-es="LMHT / HEC" data-ja="超文記言 / 階様表" data-de="HTAS / KSV" data-el="ΓΣΥΚ / ΦΣΣ">HTML / CSS</li>
-            <li data-kind="ML" data-es="cienkit-aprende" data-ja="科学キット・学習" data-de="WissKit-lernen" data-el="ΕπισΚιτ-μάθε">scikit-learn</li>
+            <li data-kind="ML">PyTorch</li>
             <li data-kind="ML" data-es="TensoresFlujo" data-ja="テンソル流" data-de="TensorFluss" data-el="ΤανυστοΡοή">TensorFlow</li>
+            <li data-kind="ML" data-es="cienkit-aprende" data-ja="科学キット・学習" data-de="WissKit-lernen" data-el="ΕπισΚιτ-μάθε">scikit-learn</li>
             <li data-kind="ML" data-es="XGImpulso" data-ja="極勾ブースト" data-de="XGSchub" data-el="ΧΓΏθηση">XGBoost</li>
             <li data-kind="ML" data-es="Optimuna" data-ja="最適チューナ" data-de="Optimumi" data-el="Άριστούνα">Optuna</li>
-            <li data-kind="Data" data-es="NumPi / ososPanda" data-ja="数パイ / パンダたち" data-de="ZahlPi / Pandabären" data-el="ΑριθΠ / Πάντα">NumPy / pandas</li>
-            <li data-kind="Data" data-es="Hoja / AEJBD" data-ja="葉っぱ / 階密空群" data-de="Blatt / HDRGA" data-el="Φύλλο / ΙΧΟΠ">Folium / HDBSCAN</li>
+            <li data-kind="Data">NumPy</li>
+            <li data-kind="Data">pandas</li>
+            <li data-kind="Data">SciPy</li>
             <li data-kind="LLMs" data-es="IPA de IAAbierta" data-ja="開放AI・応プ接" data-de="OffeneKI APS" data-el="ΑνοιχτήΤΝ ΔΠΕ">OpenAI API</li>
-            <li data-kind="LLMs" data-es="Barandillas NOJG" data-ja="ジャ台物記の安全柵" data-de="JSON-Leitplanken" data-el="Κάγκελα ΤΖΕΪΣΟΝ">JSON guardrails</li>
-            <li data-kind="Tooling" data-es="Idiota / MiLCE / LCELigero" data-ja="アホ / マイ構照言 / 構照言ライト" data-de="Depp / MeinSAS / SASLeicht" data-el="Βλάκας / ΗΔΓΕμου / ΔΓΕΛάιτ">Git / MySQL / SQLite</li>
-            <li data-kind="Tooling" data-es="Gráfico.js / Figura" data-ja="グラフ.js / 図グマ" data-de="Diagramm.js / Figur" data-el="Γράφημα.js / Σύκομα">Chart.js / Figma</li>
+            <li data-kind="LLMs">Ollama</li>
+            <li data-kind="Tooling">Azure</li>
+            <li data-kind="Tooling">Terraform</li>
+            <li data-kind="Tooling">Docker</li>
+            <li data-kind="Tooling">Kubernetes</li>
+            <li data-kind="Tooling">Git</li>
+            <li data-kind="Tooling">GitHub Actions</li>
           </ul>
+          <template id="methods">
+            <li data-kind="Learning">Supervised learning</li>
+            <li data-kind="Learning">Unsupervised learning</li>
+            <li data-kind="Learning">Reinforcement learning</li>
+            <li data-kind="Modelling">Feature engineering</li>
+            <li data-kind="Modelling">Ensemble learning</li>
+            <li data-kind="Modelling">Recommender systems</li>
+            <li data-kind="Modelling">Clustering</li>
+            <li data-kind="Experimentation">Experimental design</li>
+            <li data-kind="Experimentation">Model evaluation</li>
+            <li data-kind="Experimentation">Hyperparameter optimisation</li>
+            <li data-kind="Experimentation">Pareto analysis</li>
+            <li data-kind="LLMs">Agentic workflows</li>
+            <li data-kind="LLMs">Model selection</li>
+            <li data-kind="LLMs">Structured generation</li>
+            <li data-kind="Reliability">Confidence estimation</li>
+            <li data-kind="Reliability">Class imbalance</li>
+            <li data-kind="Reliability">Data validation</li>
+          </template>
         </div>
       </div>
       <div class="split principles">
-        <div><h3>Responsible AI &amp; safety</h3><p>I want the systems I build to be reliable, explainable and controllable. That means showing uncertainty, documenting assumptions and testing for bias from the start.</p></div>
         <div>
-          <details><summary>Structured LLM outputs</summary><p>I validate natural language inputs against JSON schemas so downstream systems receive predictable, auditable data.</p></details>
-          <details><summary>Transparent ranking</summary><p>Explicit features, feedback and model scores determine the order. An LLM explains the result without overriding it.</p></details>
-          <details><summary>Bias-aware feedback</summary><p>Epsilon-greedy exploration reduces exposure bias. Weighted aggregation limits the influence of an individual user on the global model.</p></details>
-          <details><summary>Data integrity</summary><p>Documented preprocessing, validation splits and feature pruning make the collisions pipeline reproducible and its limitations visible.</p></details>
-          <details><summary>Controlled generation</summary><p>Race commentary runs separately from the driving logic. Cooldowns and logit biasing keep the output bounded.</p></details>
+          <h3>My approach<span>.</span></h3>
+          <p>I want to spend my career working on things I find intellectually fascinating and can feel genuinely good about contributing to.</p>
+        </div>
+        <div>
+          <details><summary>Purpose</summary><p>I want the work I contribute to throughout my career to have a positive impact. It's one of the reasons I was drawn to the Met Office, where advances in science and technology can directly contribute to protecting lives, livelihoods and the environment.</p></details>
+          <details><summary>Curiosity</summary><p>I enjoy questioning established approaches, exploring unfamiliar ideas and understanding why something works. Some of my favourite projects have come from following a question without knowing whether it would lead anywhere useful.</p></details>
+          <details><summary>Scientific integrity</summary><p>I believe meaningful experimentation requires a willingness to challenge your own assumptions. That includes investigating unexpected results, acknowledging limitations and being honest about what the evidence supports.</p></details>
+          <details><summary>Efficiency</summary><p>I'm particularly interested in achieving more with less computation. Understanding when additional complexity is justified has implications for the accessibility, sustainability and practical usefulness of machine learning.</p></details>
+          <details><summary>Safety &amp; responsibility</summary><p>I take the wider and longer-term implications of artificial intelligence seriously. As these systems become more capable, I believe our ability to understand, evaluate and control them needs to advance alongside them.</p></details>
         </div>
       </div>
     </section>

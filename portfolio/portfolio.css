@@ -397,7 +397,9 @@ small { display: block; color: var(--body); margin-bottom: .5rem; }
 .bio-intro strong { font-weight: 600; }
 .bio > p { max-width: 58ch; line-height: 1.7; margin-top: 1.25rem; text-wrap: pretty; }
 .bio > p:first-child { margin-top: 0; }
-.bio h3 { margin: 2rem 0 1.2rem; padding-top: 1.75rem; border-top: 1px solid var(--line); }
+.skill-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin: 2rem 0 1.2rem; padding-top: 1.75rem; border-top: 1px solid var(--line); }
+.skill-head .model-switch { margin: 0; width: 12rem; }
+#skills li { max-width: 100%; overflow-wrap: anywhere; }
 .tags { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; }
 .tags li { font: 500 .8rem var(--mono); border: 1px solid #c7cac7; padding: .55rem .85rem; border-radius: 99px; }
 .skill-key { display: flex; gap: .55rem 1rem; flex-wrap: wrap; margin-bottom: 1rem; font: 500 .75rem var(--mono); }
@@ -420,6 +422,8 @@ small { display: block; color: var(--body); margin-bottom: .5rem; }
 .pin-controls button { min-height: 38px; text-decoration: underline; text-underline-offset: 4px; }
 .pin-controls output { margin-right: auto; }
 .principles { margin-top: 5rem; }
+.principles h3 span { color: var(--orange); }
+.principles details p { margin: 0 0 1.25rem; text-wrap: pretty; }
 .principles > div:first-child p { max-width: 38ch; }
 details, .awards a { border-bottom: 1px solid var(--line); }
 summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 1rem 0; font-weight: 600; font-size: 1.2rem; letter-spacing: -.03em; }
